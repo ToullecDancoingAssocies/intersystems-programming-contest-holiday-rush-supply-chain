@@ -1,0 +1,7 @@
+ID,Name,Type,Status,PrimaryLocation
+BHV,Bazar de l'hôtel de ville,strategic,Active,BHV
+SAMARITAINE,SAMARITAINE,strategic,Active,SAMARITAINE
+ARSENAL,Arsenal de Brest,operational,Active,ARSENAL
+MarksAndSpencer,Marks & Spencer,operational,Active,MarksAndSpencer
+STOCKREDCROSS,Stock Red Cross,commodity,Active,STOCKREDCROSS
+STOCKLOURDE,Stock de Lourde,commodity,Active,STOCKLOURDE

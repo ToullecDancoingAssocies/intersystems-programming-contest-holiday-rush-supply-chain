@@ -1,0 +1,6 @@
+ID,InventoryRecordId,ProductId,LocationId,Quantity,UoM,OccurredAt,Reason
+LOSS-001,04eed56e-0e33-4aa9-bd47-4cc52f112c60,PART-BRIE,LOC-WARE-001,1,Each,2026-12-10 15:00:00,Damaged packaging
+LOSS-002,f513cf3c-7caf-49ca-8d4e-e3014ebcacee,PART-BRIE,LOC-WARE-001,1,Each,2026-12-10 15:00:00,Damaged packaging
+LOSS-003,9a647667-7e04-4418-9eb0-6eacf0be926c,PART-BRIE,LOC-WARE-001,1,Each,2026-12-10 15:00:00,Damaged packaging
+LOSS-004,ac782548-74a1-4cab-b3b1-65c394432361,PART-BRIE,LOC-WARE-001,1,Each,2026-12-10 15:00:00,Damaged packaging
+LOSS-005,d087019c-c6c4-44d6-816a-ec3ab223000a,PART-BRIE,LOC-WARE-001,1,Each,2026-12-10 15:00:00,Damaged packaging

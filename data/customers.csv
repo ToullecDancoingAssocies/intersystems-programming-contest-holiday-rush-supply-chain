@@ -1,0 +1,11 @@
+ID,Name,Type,Status,PrimaryLocation
+DAVOUT,Louis-Nicolas Davout,retailer,Active,LOC-CUST-DAVOUT
+NEY,Michel Ney,retailer,Active,LOC-CUST-NEY
+LANNES,Jean Lannes,retailer,Active,LOC-CUST-LANNES
+MASSENA,André Masséna,retailer,Active,LOC-CUST-MASSENA
+SUCHET,Louis-Gabriel Suchet,retailer,Active,LOC-CUST-SUCHET
+SOULT,Jean-de-Dieu Soult,retailer,Active,LOC-CUST-SOULT
+OUDINOT,Nicolas-Charles Oudinot,retailer,Active,LOC-CUST-OUDINOT
+BERTHIER,Louis-Alexandre Berthier,retailer,Active,LOC-CUST-BERTHIER
+BERNADOTTE,Jean-Baptiste Bernadotte,retailer,Active,LOC-CUST-BERNADOTTE
+MURAT,Joachim Murat,ecommerce,Active,LOC-CUST-MURAT

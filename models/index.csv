@@ -1,0 +1,17 @@
+Schema,Table,Columns,Candidate index type,Source rows,Distinct values,Use case,Status and limitations
+SC_Data,SupplyShipment,status,Bitmap,2053,2,Filter inbound shipment status,Candidate; verify existing indexes and bitmap eligibility
+SC_Data,SupplyShipment,supplierId,Bitmap,2053,6,Analyze deliveries by supplier,Candidate; benchmark combined filters
+SC_Data,SupplyShipment,carrierId,Bitmap,2053,8,Analyze inbound deliveries by carrier,Candidate; benchmark combined filters
+SC_Data,SalesShipment,status,Bitmap,4291,2,Filter outbound shipment status,Candidate; verify existing indexes and bitmap eligibility
+SC_Data,SalesShipment,customerId,Bitmap,4291,10,Analyze deliveries by customer,Candidate; benchmark combined filters
+SC_Data,SalesShipment,carrierId,Bitmap,4291,8,Analyze outbound deliveries by carrier,Candidate; benchmark combined filters
+SC_Data,SalesOrder,orderStatus,Bitmap,3722,4,Filter sales orders by status,Candidate; verify existing indexes and bitmap eligibility
+SC_Data,PurchaseOrder,orderStatus,Bitmap,1822,4,Filter purchase orders by status,Candidate; verify existing indexes and bitmap eligibility
+SC_Data,SalesOrderLine,productId,Bitmap,7263,10,Analyze sales by product,Candidate; compare with standard index
+SC_Data,PurchaseOrderLine,productId,Bitmap,3292,31,Analyze purchases by component,Candidate; compare with standard index
+SC_Data,SalesOrderLine,salesOrderId,Standard,7263,3722,Retrieve lines for a sales order,Candidate; verify existing indexes
+SC_Data,PurchaseOrderLine,purchaseOrderId,Standard,3292,1822,Retrieve lines for a purchase order,Candidate; verify existing indexes
+SC_Data,ProductInventory,siteLocationId; productId,Standard composite,152,,Find inventory by location and product,Candidate; column order and existing indexes require review
+SC_Data,ProductInventory,siteLocationId; productId; expirationDate,Standard composite,152,,Find eligible lots by expiration date,Candidate; verify access plan and column order
+TDA,HumidityReading,locationId; observedAt,Standard composite,13,,Find recent humidity readings by location,Proposed table not deployed; test with realistic history
+TDA,StockReservation,salesOrderLineId,Standard,13,,Find reservations for an order line,Proposed table not deployed; test with realistic history

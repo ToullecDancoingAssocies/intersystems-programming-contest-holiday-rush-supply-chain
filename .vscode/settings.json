@@ -1,0 +1,7 @@
+{
+    "objectscript.conn": {
+        "server": "scocontest",
+        "ns": "TDA",
+        "active": false
+    }
+}

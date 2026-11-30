@@ -1,0 +1,52 @@
+services:
+  sco:
+    image: crunchco-compass-sco:2026.1-1.7.3
+    build:
+      context: .
+      dockerfile: TDA-Dockerfile
+    hostname: sco
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "1973:1972"
+    volumes:
+      - ./external:/external
+      - ./src:/opt/tda-python:ro
+    environment:
+      ISC_DATA_DIRECTORY: /external/dur
+      PYTHONPATH: /opt/tda-python
+
+  webgateway:
+    image: containers.intersystems.com/intersystems/webgateway:2026.1
+    init: true
+    depends_on:
+      - sco
+    ports:
+      - "54774:80"
+    environment:
+      ISC_DATA_DIRECTORY: /webgateway-shared/durable
+      ISC_CSP_CONF_FILE: /webgateway-shared/CSP.conf
+      ISC_CSP_INI_FILE: /webgateway-shared/CSP.ini
+    volumes:
+      - ./webgateway/CSP.conf:/webgateway-shared/CSP.conf:ro
+      - ./webgateway/CSP.ini:/webgateway-shared/CSP.ini:ro
+      - webgateway-data:/webgateway-shared/durable
+
+  logireport:
+    image: ${LOGI_REPORT_IMAGE:-logianalytics/logireport-server:25.3.3-jdk17}
+    profiles:
+      - reporting
+    depends_on:
+      - sco
+    ports:
+      - "127.0.0.1:8888:8888"
+    environment:
+      USERKEY: ${LOGI_REPORT_USERKEY:-}
+      USERPASSWORD: ${LOGI_REPORT_LICENSE_KEY:-}
+    volumes:
+      - logireport-data:/opt/LogiReport/Server
+      - ./reporting/jdbc:/var/lib/logi-report/additional-lib:ro
+
+volumes:
+  webgateway-data:
+  logireport-data:

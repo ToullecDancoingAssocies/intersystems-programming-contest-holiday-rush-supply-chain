@@ -1,0 +1,18 @@
+ID,Name,Type,Status,Street,City,State,Country,Zip,Coordinates
+LOC-WARE-001,CrunchCo Distribution Center,Warehouse,Active,1500 Sweetwater Rd,Harrisburg,PA,USA,17111,"40.264070, -76.795410"
+LOC-CUST-DAVOUT,Louis-Nicolas Davout,Customer,Active,14 rue d’Auerstaedt,Paris,Île-de-France,France,75008,"48.8656, 2.3212"
+LOC-CUST-NEY,Michel Ney,Customer,Active,22 boulevard d’Elchingen,Lyon,Auvergne-Rhône-Alpes,France,69002,"45.7578, 4.8320"
+LOC-CUST-LANNES,Jean Lannes,Customer,Active,8 avenue de Montebello,Marseille,Provence-Alpes-Côte d’Azur,France,13001,"43.2965, 5.3750"
+LOC-CUST-MASSENA,André Masséna,Customer,Active,37 rue de Zurich,Lille,Hauts-de-France,France,59000,"50.6369, 3.0633"
+LOC-CUST-SUCHET,Louis-Gabriel Suchet,Customer,Active,16 boulevard de Tarragone,Paris,Île-de-France,France,75008,"48.8656, 2.3212"
+LOC-CUST-SOULT,Jean-de-Dieu Soult,Customer,Active,45 avenue d’Austerlitz,Lyon,Auvergne-Rhône-Alpes,France,69002,"45.7578, 4.8320"
+LOC-CUST-OUDINOT,Nicolas-Charles Oudinot,Customer,Active,29 rue de Wagram,Marseille,Provence-Alpes-Côte d’Azur,France,13001,"43.2965, 5.3750"
+LOC-CUST-BERTHIER,Louis-Alexandre Berthier,Customer,Active,11 boulevard de Neuchâtel,Lille,Hauts-de-France,France,59000,"50.6369, 3.0633"
+LOC-CUST-BERNADOTTE,Jean-Baptiste Bernadotte,Customer,Active,63 avenue de Pau,Paris,Île-de-France,France,75008,"48.8656, 2.3212"
+LOC-CUST-MURAT,Joachim Murat,Customer,Active,6 rue de Naples,Lyon,Auvergne-Rhône-Alpes,France,69002,"45.7578, 4.8320"
+BHV,Bazar de l'hôtel de ville,Supplier,Active,52 rue de Rivoli,Paris,Île-de-France,France,75004,
+SAMARITAINE,SAMARITAINE,Supplier,Active,9 rue de la Monnaie,Paris,Île-de-France,France,75001,
+ARSENAL,Arsenal de Brest,Supplier,Active,Porte Tourville,Brest,Bretagne,France,29200,
+MarksAndSpencer,Marks & Spencer,Supplier,Active,55-63 Powis Street,London,England,United Kingdom,,
+STOCKREDCROSS,Stock Red Cross,Supplier,Active,12 boulevard des Maréchaux,Paris,Île-de-France,France,,
+STOCKLOURDE,Stock de Lourde,Supplier,Active,3 rue de Jeanne d'arc,Lourdes,Occitanie,France,65100,

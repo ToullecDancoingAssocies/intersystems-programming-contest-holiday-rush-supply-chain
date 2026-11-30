@@ -1,0 +1,28 @@
+SCO object,Data file,Concept,Mapping status,Notes
+Product,data/products.csv,Product and component catalog,Represented,Both finished products and components
+BOM / BillOfMaterial,data/BOM.csv; data/componentSubstitutions.csv,Bill of materials and component substitutions,Represented,Explicit substitution links are application data; SCO alternative mapping needs verification
+Supplier,data/suppliers.csv,Supplier,Represented,
+Customer,data/customers.csv,Customer,Represented,
+Carrier,data/carriers.csv,Carrier,Represented,
+Location,data/locations.csv,Warehouse or business location,Represented,
+ProductInventory,data/productInventory.csv,Inventory by product and location,Represented,Expiration date may be empty
+InventoryThreshold,data/inventoryThresholds.csv,Stock thresholds,Represented,
+DemandPlan,data/demandPlan.csv,Demand forecast,Represented,
+PurchaseOrder,data/purchaseOrders.csv,Purchase order,Represented,
+PurchaseOrderLine,data/purchaseOrderLines.csv,Purchase order line,Represented,
+SupplyShipment,data/supplyShipments.csv,Inbound shipment,Represented,
+SupplyShipmentLine,data/supplyShipmentLines.csv,Inbound shipment line,Represented,
+SalesOrder,data/salesOrders.csv,Sales order,Represented,
+SalesOrderLine,data/salesOrderLines.csv,Sales order line,Represented,
+SalesShipment,data/salesShipments.csv,Outbound shipment,Represented,
+SalesShipmentLine,data/salesShipmentLines.csv,Outbound shipment line,Represented,
+ProductSupplier,data/productSupplier.csv,Product to supplier association,Represented,Associations derived from purchase order lines; lead times are fictional; SCO field mapping unverified
+Custom / unverified,data/humidityReadings.csv,Warehouse humidity readings,Application data,Synthetic readings; SCO object and import mapping not verified
+Custom / unverified,data/humidityPolicies.csv,Warehouse humidity thresholds,Application data,Synthetic thresholds; SCO object and import mapping not verified
+Custom / unverified,data/stockReservations.csv,Stock reservations for sales order lines,Application data,Partial coverage; SCO object and import mapping not verified
+Custom / unverified,data/inventoryLosses.csv,Inventory loss events,Application data,Losses already reflected in snapshot; SCO object and import mapping not verified
+ShippingCost / unverified,data/shippingCosts.csv,Shipment cost estimates,Application data,Per-shipment estimates; relation to canonical ShippingCost requires verification
+ProductionCapacity / unverified,data/preparationCapacity.csv,Daily warehouse preparation capacity,Application data,Capacity in assortments per day; SCO mapping requires verification
+SupplyPlan,,Supply plan,No dedicated file,
+ManufacturingOrder / MfgOrder,,Manufacturing or assembly order,No dedicated file,
+Milestone,,Tracking milestone,No dedicated file,

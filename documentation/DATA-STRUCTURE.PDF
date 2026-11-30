@@ -1,0 +1,366 @@
+%PDF-1.4
+%‚„œ”
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Count 10 /Kids [5 0 R 7 0 R 9 0 R 11 0 R 13 0 R 15 0 R 17 0 R 19 0 R 21 0 R 23 0 R] >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>
+endobj
+4 0 obj
+<< /Length 1848 >>
+stream
+BT /F1 15 Tf 42 800 Td (Conceptual data model - Flow overview) Tj ET
+BT /F1 9 Tf 42 775 Td (SUPPLIER  1 ---- N  PURCHASE ORDER  1 ---- N  PURCHASE ORDER LINE) Tj ET
+BT /F1 9 Tf 42 760 Td (       |                                                  |) Tj ET
+BT /F1 9 Tf 42 745 Td (       1                                                  1) Tj ET
+BT /F1 9 Tf 42 730 Td (       |                                                  |) Tj ET
+BT /F1 9 Tf 42 715 Td (       N                                                  N) Tj ET
+BT /F1 9 Tf 42 700 Td (SUPPLY SHIPMENT  1 ---- N  SUPPLY SHIPMENT LINE) Tj ET
+BT /F1 9 Tf 42 685 Td () Tj ET
+BT /F1 9 Tf 42 670 Td (CUSTOMER  1 ---- N  SALES ORDER  1 ---- N  SALES ORDER LINE) Tj ET
+BT /F1 9 Tf 42 655 Td (    |                                              |) Tj ET
+BT /F1 9 Tf 42 640 Td (    1                                              1) Tj ET
+BT /F1 9 Tf 42 625 Td (    |                                              |) Tj ET
+BT /F1 9 Tf 42 610 Td (    N                                              N) Tj ET
+BT /F1 9 Tf 42 595 Td (SALES SHIPMENT  1 ---- N  SALES SHIPMENT LINE) Tj ET
+BT /F1 9 Tf 42 580 Td () Tj ET
+BT /F1 9 Tf 42 565 Td (PRODUCT  1 ---- N  INVENTORY  N ---- 1  LOCATION) Tj ET
+BT /F1 9 Tf 42 550 Td (PRODUCT  1 ---- N  INVENTORY THRESHOLD  N ---- 1  LOCATION) Tj ET
+BT /F1 9 Tf 42 535 Td (PRODUCT  1 ---- N  DEMAND PLAN  N ---- 1  LOCATION) Tj ET
+BT /F1 9 Tf 42 520 Td (PRODUCT  1 ---- N  BILL OF MATERIALS  N ---- 1  COMPONENT PRODUCT) Tj ET
+BT /F1 9 Tf 42 505 Td () Tj ET
+BT /F1 9 Tf 42 490 Td (Cardinalities show inferred reference direction; minimum cardinalities and) Tj ET
+BT /F1 9 Tf 42 475 Td (constraints are not guaranteed by the CSV files. See the detailed associations.) Tj ET
+BT /F1 9 Tf 42 460 Td (Source: CrunchCo contest dataset, snapshot of December 11, 2026.) Tj ET
+endstream
+endobj
+5 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> >> /Contents 4 0 R >>
+endobj
+6 0 obj
+<< /Length 1239 >>
+stream
+BT /F1 15 Tf 42 800 Td (Conceptual data model - Inferred associations \(1\)) Tj ET
+BT /F1 9 Tf 42 775 Td (suppliers  1,N  purchaseOrders) Tj ET
+BT /F1 9 Tf 42 760 Td (    Reference: ID -> SupplierId) Tj ET
+BT /F1 9 Tf 42 745 Td (customers  1,N  salesOrders) Tj ET
+BT /F1 9 Tf 42 730 Td (    Reference: ID -> CustomerId) Tj ET
+BT /F1 9 Tf 42 715 Td (purchaseOrders  1,N  purchaseOrderLines) Tj ET
+BT /F1 9 Tf 42 700 Td (    Reference: ID -> OrderId) Tj ET
+BT /F1 9 Tf 42 685 Td (salesOrders  1,N  salesOrderLines) Tj ET
+BT /F1 9 Tf 42 670 Td (    Reference: ID -> OrderId) Tj ET
+BT /F1 9 Tf 42 655 Td (supplyShipments  1,N  supplyShipmentLines) Tj ET
+BT /F1 9 Tf 42 640 Td (    Reference: ID -> ShipmentId) Tj ET
+BT /F1 9 Tf 42 625 Td (salesShipments  1,N  salesShipmentLines) Tj ET
+BT /F1 9 Tf 42 610 Td (    Reference: ID -> ShipmentId) Tj ET
+BT /F1 9 Tf 42 595 Td (purchaseOrderLines  1,N  supplyShipmentLines) Tj ET
+BT /F1 9 Tf 42 580 Td (    Reference: ID -> OrderLineId) Tj ET
+BT /F1 9 Tf 42 565 Td (salesOrderLines  1,N  salesShipmentLines) Tj ET
+BT /F1 9 Tf 42 550 Td (    Reference: ID -> OrderLineId) Tj ET
+BT /F1 9 Tf 42 535 Td (suppliers  1,N  supplyShipments) Tj ET
+BT /F1 9 Tf 42 520 Td (    Reference: ID -> SupplierId) Tj ET
+endstream
+endobj
+7 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> >> /Contents 6 0 R >>
+endobj
+8 0 obj
+<< /Length 1312 >>
+stream
+BT /F1 15 Tf 42 800 Td (Conceptual data model - Inferred associations \(2\)) Tj ET
+BT /F1 9 Tf 42 775 Td (customers  1,N  salesShipments) Tj ET
+BT /F1 9 Tf 42 760 Td (    Reference: ID -> CustomerId) Tj ET
+BT /F1 9 Tf 42 745 Td (carriers  1,N  supplyShipments / salesShipments) Tj ET
+BT /F1 9 Tf 42 730 Td (    Reference: ID -> CarrierID) Tj ET
+BT /F1 9 Tf 42 715 Td (products  1,N  order lines / shipment lines) Tj ET
+BT /F1 9 Tf 42 700 Td (    Reference: ID -> ProductId) Tj ET
+BT /F1 9 Tf 42 685 Td (products  1,N  productInventory / inventoryThresholds) Tj ET
+BT /F1 9 Tf 42 670 Td (    Reference: ID -> ProductId) Tj ET
+BT /F1 9 Tf 42 655 Td (locations  1,N  productInventory / inventoryThresholds) Tj ET
+BT /F1 9 Tf 42 640 Td (    Reference: ID -> LocationId) Tj ET
+BT /F1 9 Tf 42 625 Td (locations  1,N  shipments) Tj ET
+BT /F1 9 Tf 42 610 Td (    Reference: ID -> OriginId / DestinationId) Tj ET
+BT /F1 9 Tf 42 595 Td (products  1,N  BOM) Tj ET
+BT /F1 9 Tf 42 580 Td (    Reference: ID -> ProductId / ItemId / Parent Item Id) Tj ET
+BT /F1 9 Tf 42 565 Td (products / locations  1,N  demandPlan) Tj ET
+BT /F1 9 Tf 42 550 Td (    Reference: ID -> Product / Location) Tj ET
+BT /F1 9 Tf 42 535 Td (locations  1,N  suppliers / customers) Tj ET
+BT /F1 9 Tf 42 520 Td (    Reference: ID -> PrimaryLocation) Tj ET
+endstream
+endobj
+9 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> >> /Contents 8 0 R >>
+endobj
+10 0 obj
+<< /Length 215 >>
+stream
+BT /F1 15 Tf 42 800 Td (Conceptual data model - Inferred associations \(3\)) Tj ET
+BT /F1 9 Tf 42 775 Td (locations  1,N  purchaseOrders / salesOrders) Tj ET
+BT /F1 9 Tf 42 760 Td (    Reference: ID -> ShipTo) Tj ET
+endstream
+endobj
+11 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> >> /Contents 10 0 R >>
+endobj
+12 0 obj
+<< /Length 1045 >>
+stream
+BT /F1 15 Tf 42 800 Td (Concept and property dictionary \(1\)) Tj ET
+BT /F1 9 Tf 42 775 Td (BOM  \(39 records\)) Tj ET
+BT /F1 9 Tf 42 760 Td (    bomid) Tj ET
+BT /F1 9 Tf 42 745 Td (    ProductId) Tj ET
+BT /F1 9 Tf 42 730 Td (    ItemId) Tj ET
+BT /F1 9 Tf 42 715 Td (    Parent Item Id) Tj ET
+BT /F1 9 Tf 42 700 Td (    Quantity) Tj ET
+BT /F1 9 Tf 42 685 Td (    Unit of Measure) Tj ET
+BT /F1 9 Tf 42 670 Td (    Is Alternate) Tj ET
+BT /F1 9 Tf 42 655 Td (    SubstituteFor) Tj ET
+BT /F1 9 Tf 42 640 Td () Tj ET
+BT /F1 9 Tf 42 625 Td (carriers  \(3 records\)) Tj ET
+BT /F1 9 Tf 42 610 Td (    ID) Tj ET
+BT /F1 9 Tf 42 595 Td (    Name) Tj ET
+BT /F1 9 Tf 42 580 Td (    Type) Tj ET
+BT /F1 9 Tf 42 565 Td (    Status) Tj ET
+BT /F1 9 Tf 42 550 Td () Tj ET
+BT /F1 9 Tf 42 535 Td (customers  \(10 records\)) Tj ET
+BT /F1 9 Tf 42 520 Td (    ID) Tj ET
+BT /F1 9 Tf 42 505 Td (    Name) Tj ET
+BT /F1 9 Tf 42 490 Td (    Type) Tj ET
+BT /F1 9 Tf 42 475 Td (    Status) Tj ET
+BT /F1 9 Tf 42 460 Td (    PrimaryLocation) Tj ET
+BT /F1 9 Tf 42 445 Td () Tj ET
+endstream
+endobj
+13 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> >> /Contents 12 0 R >>
+endobj
+14 0 obj
+<< /Length 1268 >>
+stream
+BT /F1 15 Tf 42 800 Td (Concept and property dictionary \(2\)) Tj ET
+BT /F1 9 Tf 42 775 Td (demandPlan  \(38 records\)) Tj ET
+BT /F1 9 Tf 42 760 Td (    ID) Tj ET
+BT /F1 9 Tf 42 745 Td (    Product) Tj ET
+BT /F1 9 Tf 42 730 Td (    Location) Tj ET
+BT /F1 9 Tf 42 715 Td (    StartDate) Tj ET
+BT /F1 9 Tf 42 700 Td (    PeriodLength) Tj ET
+BT /F1 9 Tf 42 685 Td (    Quantity) Tj ET
+BT /F1 9 Tf 42 670 Td (    QuantityUOM) Tj ET
+BT /F1 9 Tf 42 655 Td () Tj ET
+BT /F1 9 Tf 42 640 Td (inventoryThresholds  \(24 records\)) Tj ET
+BT /F1 9 Tf 42 625 Td (    id) Tj ET
+BT /F1 9 Tf 42 610 Td (    LocationId) Tj ET
+BT /F1 9 Tf 42 595 Td (    ProductId) Tj ET
+BT /F1 9 Tf 42 580 Td (    UpperThreshold) Tj ET
+BT /F1 9 Tf 42 565 Td (    LowerThreshold) Tj ET
+BT /F1 9 Tf 42 550 Td () Tj ET
+BT /F1 9 Tf 42 535 Td (locations  \(17 records\)) Tj ET
+BT /F1 9 Tf 42 520 Td (    ID) Tj ET
+BT /F1 9 Tf 42 505 Td (    Name) Tj ET
+BT /F1 9 Tf 42 490 Td (    Type) Tj ET
+BT /F1 9 Tf 42 475 Td (    Status) Tj ET
+BT /F1 9 Tf 42 460 Td (    Street) Tj ET
+BT /F1 9 Tf 42 445 Td (    City) Tj ET
+BT /F1 9 Tf 42 430 Td (    State) Tj ET
+BT /F1 9 Tf 42 415 Td (    Country) Tj ET
+BT /F1 9 Tf 42 400 Td (    Zip) Tj ET
+BT /F1 9 Tf 42 385 Td (    Coordinates) Tj ET
+BT /F1 9 Tf 42 370 Td () Tj ET
+endstream
+endobj
+15 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> >> /Contents 14 0 R >>
+endobj
+16 0 obj
+<< /Length 1258 >>
+stream
+BT /F1 15 Tf 42 800 Td (Concept and property dictionary \(3\)) Tj ET
+BT /F1 9 Tf 42 775 Td (productInventory  \(120 records\)) Tj ET
+BT /F1 9 Tf 42 760 Td (    id) Tj ET
+BT /F1 9 Tf 42 745 Td (    LocationId) Tj ET
+BT /F1 9 Tf 42 730 Td (    ProductId) Tj ET
+BT /F1 9 Tf 42 715 Td (    Quantity) Tj ET
+BT /F1 9 Tf 42 700 Td (    UoM) Tj ET
+BT /F1 9 Tf 42 685 Td (    ExpirationDate) Tj ET
+BT /F1 9 Tf 42 670 Td () Tj ET
+BT /F1 9 Tf 42 655 Td (products  \(24 records\)) Tj ET
+BT /F1 9 Tf 42 640 Td (    ID) Tj ET
+BT /F1 9 Tf 42 625 Td (    Name) Tj ET
+BT /F1 9 Tf 42 610 Td (    Type) Tj ET
+BT /F1 9 Tf 42 595 Td (    Brand) Tj ET
+BT /F1 9 Tf 42 580 Td (    Category) Tj ET
+BT /F1 9 Tf 42 565 Td (    Family) Tj ET
+BT /F1 9 Tf 42 550 Td (    ImageUrl) Tj ET
+BT /F1 9 Tf 42 535 Td () Tj ET
+BT /F1 9 Tf 42 520 Td (purchaseOrderLines  \(2974 records\)) Tj ET
+BT /F1 9 Tf 42 505 Td (    ID) Tj ET
+BT /F1 9 Tf 42 490 Td (    OrderId) Tj ET
+BT /F1 9 Tf 42 475 Td (    lineNumber) Tj ET
+BT /F1 9 Tf 42 460 Td (    ProductId) Tj ET
+BT /F1 9 Tf 42 445 Td (    Quantity) Tj ET
+BT /F1 9 Tf 42 430 Td (    UoM) Tj ET
+BT /F1 9 Tf 42 415 Td (    Status) Tj ET
+BT /F1 9 Tf 42 400 Td (    Value) Tj ET
+BT /F1 9 Tf 42 385 Td (    Currency) Tj ET
+BT /F1 9 Tf 42 370 Td () Tj ET
+endstream
+endobj
+17 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> >> /Contents 16 0 R >>
+endobj
+18 0 obj
+<< /Length 1684 >>
+stream
+BT /F1 15 Tf 42 800 Td (Concept and property dictionary \(4\)) Tj ET
+BT /F1 9 Tf 42 775 Td (purchaseOrders  \(1510 records\)) Tj ET
+BT /F1 9 Tf 42 760 Td (    ID) Tj ET
+BT /F1 9 Tf 42 745 Td (    SupplierId) Tj ET
+BT /F1 9 Tf 42 730 Td (    Status) Tj ET
+BT /F1 9 Tf 42 715 Td (    PlacedDate) Tj ET
+BT /F1 9 Tf 42 700 Td (    ShipTo) Tj ET
+BT /F1 9 Tf 42 685 Td (    OrderValue) Tj ET
+BT /F1 9 Tf 42 670 Td (    ValueCurrency) Tj ET
+BT /F1 9 Tf 42 655 Td (    RequestShipDate) Tj ET
+BT /F1 9 Tf 42 640 Td (    RequestedDeliveryDate) Tj ET
+BT /F1 9 Tf 42 625 Td () Tj ET
+BT /F1 9 Tf 42 610 Td (salesOrderLines  \(7161 records\)) Tj ET
+BT /F1 9 Tf 42 595 Td (    ID) Tj ET
+BT /F1 9 Tf 42 580 Td (    OrderId) Tj ET
+BT /F1 9 Tf 42 565 Td (    lineNumber) Tj ET
+BT /F1 9 Tf 42 550 Td (    ProductId) Tj ET
+BT /F1 9 Tf 42 535 Td (    Quantity) Tj ET
+BT /F1 9 Tf 42 520 Td (    UoM) Tj ET
+BT /F1 9 Tf 42 505 Td (    Status) Tj ET
+BT /F1 9 Tf 42 490 Td (    Value) Tj ET
+BT /F1 9 Tf 42 475 Td (    Currency) Tj ET
+BT /F1 9 Tf 42 460 Td () Tj ET
+BT /F1 9 Tf 42 445 Td (salesOrders  \(3620 records\)) Tj ET
+BT /F1 9 Tf 42 430 Td (    ID) Tj ET
+BT /F1 9 Tf 42 415 Td (    CustomerId) Tj ET
+BT /F1 9 Tf 42 400 Td (    Status) Tj ET
+BT /F1 9 Tf 42 385 Td (    Type) Tj ET
+BT /F1 9 Tf 42 370 Td (    PlacedDate) Tj ET
+BT /F1 9 Tf 42 355 Td (    ShipTo) Tj ET
+BT /F1 9 Tf 42 340 Td (    OrderValue) Tj ET
+BT /F1 9 Tf 42 325 Td (    ValueCurrency) Tj ET
+BT /F1 9 Tf 42 310 Td (    RequestShipDate) Tj ET
+BT /F1 9 Tf 42 295 Td (    RequestedDeliveryDate) Tj ET
+BT /F1 9 Tf 42 280 Td (    CommittedShipDate) Tj ET
+BT /F1 9 Tf 42 265 Td (    CommittedDeliveryDate) Tj ET
+BT /F1 9 Tf 42 250 Td () Tj ET
+endstream
+endobj
+19 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> >> /Contents 18 0 R >>
+endobj
+20 0 obj
+<< /Length 1539 >>
+stream
+BT /F1 15 Tf 42 800 Td (Concept and property dictionary \(5\)) Tj ET
+BT /F1 9 Tf 42 775 Td (salesShipmentLines  \(6625 records\)) Tj ET
+BT /F1 9 Tf 42 760 Td (    ID) Tj ET
+BT /F1 9 Tf 42 745 Td (    ShipmentId) Tj ET
+BT /F1 9 Tf 42 730 Td (    lineNumber) Tj ET
+BT /F1 9 Tf 42 715 Td (    OrderLineId) Tj ET
+BT /F1 9 Tf 42 700 Td (    OrderId) Tj ET
+BT /F1 9 Tf 42 685 Td (    OrderLineNumber) Tj ET
+BT /F1 9 Tf 42 670 Td (    ProductId) Tj ET
+BT /F1 9 Tf 42 655 Td (    Quantity) Tj ET
+BT /F1 9 Tf 42 640 Td (    UoM) Tj ET
+BT /F1 9 Tf 42 625 Td () Tj ET
+BT /F1 9 Tf 42 610 Td (salesShipments  \(4204 records\)) Tj ET
+BT /F1 9 Tf 42 595 Td (    ID) Tj ET
+BT /F1 9 Tf 42 580 Td (    CustomerId) Tj ET
+BT /F1 9 Tf 42 565 Td (    Status) Tj ET
+BT /F1 9 Tf 42 550 Td (    CarrierID) Tj ET
+BT /F1 9 Tf 42 535 Td (    OriginId) Tj ET
+BT /F1 9 Tf 42 520 Td (    DestinationId) Tj ET
+BT /F1 9 Tf 42 505 Td (    ShipDate) Tj ET
+BT /F1 9 Tf 42 490 Td (    ETA) Tj ET
+BT /F1 9 Tf 42 475 Td (    DeliveryDate) Tj ET
+BT /F1 9 Tf 42 460 Td (    RequestedDeliveryDate) Tj ET
+BT /F1 9 Tf 42 445 Td (    CommittedDeliveryDate) Tj ET
+BT /F1 9 Tf 42 430 Td (    TransportMode) Tj ET
+BT /F1 9 Tf 42 415 Td (    LatestCoordinate) Tj ET
+BT /F1 9 Tf 42 400 Td () Tj ET
+BT /F1 9 Tf 42 385 Td (suppliers  \(6 records\)) Tj ET
+BT /F1 9 Tf 42 370 Td (    ID) Tj ET
+BT /F1 9 Tf 42 355 Td (    Name) Tj ET
+BT /F1 9 Tf 42 340 Td (    Type) Tj ET
+BT /F1 9 Tf 42 325 Td (    Status) Tj ET
+BT /F1 9 Tf 42 310 Td (    PrimaryLocation) Tj ET
+BT /F1 9 Tf 42 295 Td () Tj ET
+endstream
+endobj
+21 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> >> /Contents 20 0 R >>
+endobj
+22 0 obj
+<< /Length 1249 >>
+stream
+BT /F1 15 Tf 42 800 Td (Concept and property dictionary \(6\)) Tj ET
+BT /F1 9 Tf 42 775 Td (supplyShipmentLines  \(2786 records\)) Tj ET
+BT /F1 9 Tf 42 760 Td (    ID) Tj ET
+BT /F1 9 Tf 42 745 Td (    ShipmentId) Tj ET
+BT /F1 9 Tf 42 730 Td (    lineNumber) Tj ET
+BT /F1 9 Tf 42 715 Td (    OrderLineId) Tj ET
+BT /F1 9 Tf 42 700 Td (    OrderId) Tj ET
+BT /F1 9 Tf 42 685 Td (    OrderLineNumber) Tj ET
+BT /F1 9 Tf 42 670 Td (    ProductId) Tj ET
+BT /F1 9 Tf 42 655 Td (    Quantity) Tj ET
+BT /F1 9 Tf 42 640 Td (    UoM) Tj ET
+BT /F1 9 Tf 42 625 Td () Tj ET
+BT /F1 9 Tf 42 610 Td (supplyShipments  \(1777 records\)) Tj ET
+BT /F1 9 Tf 42 595 Td (    ID) Tj ET
+BT /F1 9 Tf 42 580 Td (    SupplierId) Tj ET
+BT /F1 9 Tf 42 565 Td (    Status) Tj ET
+BT /F1 9 Tf 42 550 Td (    CarrierID) Tj ET
+BT /F1 9 Tf 42 535 Td (    OriginId) Tj ET
+BT /F1 9 Tf 42 520 Td (    DestinationId) Tj ET
+BT /F1 9 Tf 42 505 Td (    ShipDate) Tj ET
+BT /F1 9 Tf 42 490 Td (    ETA) Tj ET
+BT /F1 9 Tf 42 475 Td (    DeliveryDate) Tj ET
+BT /F1 9 Tf 42 460 Td (    RequestedDeliveryDate) Tj ET
+BT /F1 9 Tf 42 445 Td (    CommittedDeliveryDate) Tj ET
+BT /F1 9 Tf 42 430 Td (    TransportMode) Tj ET
+BT /F1 9 Tf 42 415 Td (    LatestCoordinate) Tj ET
+BT /F1 9 Tf 42 400 Td () Tj ET
+endstream
+endobj
+23 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> >> /Contents 22 0 R >>
+endobj
+xref
+0 24
+0000000000 65535 f 
+0000000015 00000 n 
+0000000064 00000 n 
+0000000183 00000 n 
+0000000280 00000 n 
+0000002180 00000 n 
+0000002306 00000 n 
+0000003597 00000 n 
+0000003723 00000 n 
+0000005087 00000 n 
+0000005213 00000 n 
+0000005480 00000 n 
+0000005608 00000 n 
+0000006706 00000 n 
+0000006834 00000 n 
+0000008155 00000 n 
+0000008283 00000 n 
+0000009594 00000 n 
+0000009722 00000 n 
+0000011459 00000 n 
+0000011587 00000 n 
+0000013179 00000 n 
+0000013307 00000 n 
+0000014609 00000 n 
+trailer
+<< /Size 24 /Root 1 0 R >>
+startxref
+14737
+%%EOF

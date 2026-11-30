@@ -1,0 +1,9 @@
+{
+  "description": "Proposed SCO model attributes; apply individually through the SCO Data Model API after review. This manifest is not itself an API request body.",
+  "attributes": [
+    {"objectName": "Product", "definition": {"name": "tdaImageUrl", "description": "Product image URL when a valid URL is available", "dataType": "String", "maxlength": 2048, "required": 0}},
+    {"objectName": "SalesOrder", "definition": {"name": "tdaOrderType", "description": "Source sales order type", "dataType": "String", "maxlength": 256, "required": 0}},
+    {"objectName": "ProductSupplier", "definition": {"name": "tdaObservedOrderLineCount", "description": "Number of purchase order lines used as association evidence", "dataType": "Integer", "required": 0}},
+    {"objectName": "ProductSupplier", "definition": {"name": "tdaLeadTimeSource", "description": "Source or estimation method of supplier lead time", "dataType": "String", "maxlength": 256, "required": 0}}
+  ]
+}

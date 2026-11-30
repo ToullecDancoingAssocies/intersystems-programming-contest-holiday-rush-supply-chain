@@ -1,0 +1,40 @@
+Route,Concept manipulated
+GET /api/{namespace}/scmodel/v1/objects,Native SCO - list data model objects
+GET /api/{namespace}/scmodel/v1/objects/{objectName},Native SCO - data model object definition
+GET /api/{namespace}/scdata/v1/products,Native SCO - products and components
+GET /api/{namespace}/scdata/v1/billofmaterials,Native SCO - bill of materials
+GET /api/{namespace}/scdata/v1/suppliers,Native SCO - suppliers
+GET /api/{namespace}/scdata/v1/productsuppliers,Native SCO - product supplier associations
+GET /api/{namespace}/scdata/v1/customers,Native SCO - customers
+GET /api/{namespace}/scdata/v1/carriers,Native SCO - carriers
+GET /api/{namespace}/scdata/v1/locations,Native SCO - locations
+GET /api/{namespace}/scdata/v1/productinventories,Native SCO - product inventory
+GET /api/{namespace}/scdata/v1/inventorythresholds,Native SCO - inventory thresholds
+GET /api/{namespace}/scdata/v1/demandplans,Native SCO - demand plans
+GET /api/{namespace}/scdata/v1/purchaseorders,Native SCO - purchase orders
+POST /api/{namespace}/scdata/v1/purchaseorders,Native SCO - create purchase order
+GET /api/{namespace}/scdata/v1/purchaseorderlines,Native SCO - purchase order lines
+POST /api/{namespace}/scdata/v1/purchaseorderlines,Native SCO - create purchase order line
+GET /api/{namespace}/scdata/v1/supplyshipments,Native SCO - inbound shipments
+GET /api/{namespace}/scdata/v1/supplyshipmentlines,Native SCO - inbound shipment lines
+GET /api/{namespace}/scdata/v1/salesorders,Native SCO - sales orders
+GET /api/{namespace}/scdata/v1/salesorderlines,Native SCO - sales order lines
+GET /api/{namespace}/scdata/v1/salesshipments,Native SCO - outbound shipments
+GET /api/{namespace}/scdata/v1/salesshipmentlines,Native SCO - outbound shipment lines
+GET /api/{namespace}/scdata/v1/issues,Native SCO - supply chain issues
+POST /api/{namespace}/scdata/v1/issues,Native SCO - create issue
+GET /api/{namespace}/scbi/v1/kpi/definitions,Native SCO - KPI definitions
+GET /api/{namespace}/scbi/v1/kpi/values/{KPI_NAME},Native SCO - KPI values
+GET /api/{namespace}/scbi/v1/kpi/listings/{KPI_NAME},Native SCO - KPI source records
+POST /api/{namespace}/scbi/v1/kpiissues,Native SCO - refresh issues for an issue-enabled KPI
+GET /api/compass/v1/humidity-readings,PLANNED - warehouse humidity readings
+GET /api/compass/v1/humidity-policies,PLANNED - warehouse humidity thresholds
+GET /api/compass/v1/stock-reservations,PLANNED - order line inventory reservations
+POST /api/compass/v1/stock-reservations,PLANNED - create inventory reservation
+GET /api/compass/v1/component-substitutions,PLANNED - explicit component substitutes
+GET /api/compass/v1/inventory-losses,PLANNED - historical inventory losses
+POST /api/compass/v1/inventory-losses,PLANNED - record inventory loss
+GET /api/compass/v1/shipping-costs,PLANNED - per shipment cost estimates
+GET /api/compass/v1/preparation-capacities,PLANNED - daily preparation capacity
+GET /api/compass/v1/next-expiring-lot,PLANNED - next eligible inventory lot for an item
+GET /api/compass/v1/buildable-assortments,PLANNED - buildable assortment quantity

@@ -1,0 +1,42 @@
+ID,Name,Type,Brand,Category,Family,ImageUrl
+PROD-XMAS,Christmas Decoration Set,Product,CrunchCo,Assortment,Christmas,USD
+PROD-FAITH,Orthodox Catechism Set,Product,CrunchCo,Assortment,Faith,USD
+PROD-AID,First Aid Kit,Product,CrunchCo,Assortment,First Aid,USD
+PROD-SCOUT,Scouting Set,Product,CrunchCo,Assortment,Scouting,USD
+PROD-CHEESE,Cheese and Wine Selection,Product,CrunchCo,Assortment,Food,USD
+PROD-GOURMET,Gourmet Food Selection,Product,CrunchCo,Assortment,Food,USD
+PROD-PARTY,Festive Costume and Party Set,Product,CrunchCo,Assortment,Party,USD
+PROD-GIFTS,Gifts and Entertainment Set,Product,CrunchCo,Assortment,Gifts,USD
+PART-FIR,Nordmann Fir Tree,Part,,Component,Christmas,USD
+PART-LIGHTS,Christmas Lights,Part,,Component,Christmas,USD
+PART-DECOR,Christmas Ornaments and Nativity Figurines Set,Part,,Component,Christmas,USD
+PART-BIBLE,Orthodox Bible,Part,,Component,Faith,USD
+PART-SAINTS,Lives of the Saints,Part,,Component,Faith,USD
+PART-LADDER,The Ladder of Divine Ascent,Part,,Component,Faith,USD
+PART-PHILO,The Philokalia,Part,,Component,Faith,USD
+PART-AID,First Aid Supplies Kit,Part,,Component,First Aid,USD
+PART-UNIFORM,Scouting Clothing and Hiking Boots Set,Part,,Component,Scouting,USD
+PART-SCOUT,Scouting for Boys and French Opinel Knife Set,Part,,Component,Scouting,USD
+PART-BRIE,Brie de Meaux and Cheese Knife Set,Part,,Component,Food,USD
+PART-WINE,"Bordeaux Red Wine, Dark Chocolate and Raspberries Set",Part,,Component,Food,USD
+PART-DELI,"Duck Foie Gras, Serrano Ham, Fig Jam and Parmesan Set",Part,,Component,Food,USD
+PART-COSTUME,Costume and Party Supplies Set,Part,,Component,Party,USD
+PART-XBOX,Xbox Series X and GTA 6 Bundle,Part,,Component,Gifts,USD
+PART-DRONE,Drone and Scooter Set,Part,,Component,Gifts,USD
+PART-SPRUCE,Artificial Christmas Tree,Part,,Component,Christmas,
+PART-LED,LED Christmas Lights,Part,,Component,Christmas,
+PART-CHEESEALT,Camembert and Cheese Knife Set,Part,,Component,Food,
+PART-DELIPEC,"Duck Foie Gras, Serrano Ham, Fig Jam and Pecorino Set",Part,,Component,Food,
+PART-DELICOM,"Duck Foie Gras, Serrano Ham, Fig Jam and Comté Set",Part,,Component,Food,
+PART-DELIBEA,"Duck Foie Gras, Serrano Ham, Fig Jam and Beaufort Set",Part,,Component,Food,
+PART-BURG,"Burgundy Red Wine, Dark Chocolate and Raspberries Set",Part,,Component,Food,
+PROD-WEST,Cowboy Outfit Set,Product,CrunchCo,Assortment,Western,
+PROD-RIDE,Horse Riding Set,Product,CrunchCo,Assortment,Equestrian,
+PART-COLT,Colt Peacemaker,Part,,Component,Western,
+PART-AMMO,Cartridges,Part,,Component,Western,
+PART-BELT,Cowboy Belt,Part,,Component,Western,
+PART-PANTS,Cowboy Trousers,Part,,Component,Western,
+PART-SADDLE,Riding Saddle,Part,,Component,Equestrian,
+PART-BRIDLE,Bridle,Part,,Component,Equestrian,
+PART-BOOTS,Western Riding Boots,Part,,Component,Equestrian,
+PART-SPURS,Riding Spurs,Part,,Component,Equestrian,
