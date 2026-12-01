@@ -1,0 +1,43 @@
+{
+  "openapi": "3.0.3",
+  "info": {"title": "Compass API", "version": "1.0.0", "description": "API du POC. Les tokens sont emis par IRIS. L'import necessite la validation prealable du schema et du mapping."},
+  "servers": [{"url": "/", "description": "Meme origine que Swagger UI"}],
+  "paths": {
+    "/api/compass/v1/login": {
+      "post": {
+        "summary": "Obtenir les jetons JWT",
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "required": ["user", "password"], "properties": {"user": {"type": "string"}, "password": {"type": "string", "format": "password"}}}}}},
+        "responses": {"200": {"description": "Jetons emis"}, "401": {"description": "Identifiants invalides"}}
+      }
+    },
+    "/api/compass/v1/refresh": {
+      "post": {
+        "summary": "Renouveler les jetons JWT",
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "required": ["refresh_token", "grant_type"], "properties": {"refresh_token": {"type": "string"}, "grant_type": {"type": "string", "enum": ["refresh_token"]}}}}}},
+        "responses": {"200": {"description": "Jetons renouveles"}, "401": {"description": "Jeton invalide ou expire"}}
+      }
+    },
+    "/api/compass/v1/auth-check": {
+      "get": {"summary": "Verifier le jeton et le namespace", "security": [{"bearerAuth": []}], "responses": {"200": {"description": "Utilisateur authentifie"}, "401": {"description": "Jeton absent ou invalide"}}}
+    },
+    "/api/compass/v1/importation": {
+      "post": {
+        "summary": "Importer un fichier CSV complet",
+        "description": "Un CSV par requete. Le nom doit figurer dans le mapping. Le corps JSON entier est limite a 5 Mio. L'import est desactive tant que le schema n'est pas valide.",
+        "security": [{"bearerAuth": []}],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "required": ["filename", "csv"], "properties": {"filename": {"type": "string", "example": "carriers.csv"}, "csv": {"type": "string", "description": "Contenu complet du fichier CSV en UTF-8"}}}}}},
+        "responses": {
+          "200": {"description": "Import termine et fichier archive"},
+          "400": {"description": "JSON, nom de fichier ou CSV invalide"},
+          "401": {"description": "Jeton absent ou invalide"},
+          "403": {"description": "Droit TDA_API manquant"},
+          "413": {"description": "Corps trop volumineux"},
+          "415": {"description": "Content-Type incorrect"},
+          "500": {"description": "Echec de l'import ou de l'archivage ; verifier la reponse avant de relancer"},
+          "503": {"description": "Import desactive en attente de validation du schema"}
+        }
+      }
+    }
+  },
+  "components": {"securitySchemes": {"bearerAuth": {"type": "http", "scheme": "bearer", "bearerFormat": "JWT"}}}
+}

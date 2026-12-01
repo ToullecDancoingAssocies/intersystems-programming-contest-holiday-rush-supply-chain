@@ -1,0 +1,317 @@
+{
+  "BOM.csv": {
+    "table": "SC_Data.BOM",
+    "key_source": "bomid"
+    , "columns": [
+      {"target": "productId", "source": {"type": "label", "value": "ProductId"}}
+    , {"target": "itemId", "source": {"type": "label", "value": "ItemId"}}
+    , {"target": "parentItemId", "source": {"type": "label", "value": "Parent Item Id"}}
+    , {"target": "quantity", "source": {"type": "label", "value": "Quantity"}}
+    , {"target": "unitOfMeasure", "source": {"type": "label", "value": "Unit of Measure"}}
+    , {"target": "isAlternate", "source": {"type": "label", "value": "Is Alternate"}}
+    , {"target": "substituteFor", "source": {"type": "label", "value": "SubstituteFor"}}
+    ]
+  },
+  "carriers.csv": {
+    "table": "SC_Data.Carrier",
+    "key_source": "ID"
+    , "columns": [
+      {"target": "name", "source": {"type": "label", "value": "Name"}}
+    , {"target": "type", "source": {"type": "label", "value": "Type"}}
+    , {"target": "status", "source": {"type": "label", "value": "Status"}}
+    ]
+  },
+  "customers.csv": {
+    "table": "SC_Data.Customer",
+    "key_source": "ID"
+    , "columns": [
+      {"target": "name", "source": {"type": "label", "value": "Name"}}
+    , {"target": "type", "source": {"type": "label", "value": "Type"}}
+    , {"target": "status", "source": {"type": "label", "value": "Status"}}
+    , {"target": "primaryLocationId", "source": {"type": "label", "value": "PrimaryLocation"}}
+    ]
+  },
+  "demandPlan.csv": {
+    "table": "SC_Data.DemandPlan",
+    "key_source": "ID"
+    , "columns": [
+      {"target": "productId", "source": {"type": "label", "value": "Product"}}
+    , {"target": "locationId", "source": {"type": "label", "value": "Location"}}
+    , {"target": "startDate", "source": {"type": "label", "value": "StartDate"}}
+    , {"target": "timeFrameDays", "source": {"type": "label", "value": "PeriodLength"}}
+    , {"target": "quantity", "source": {"type": "label", "value": "Quantity"}}
+    , {"target": "quantityUom", "source": {"type": "label", "value": "QuantityUOM"}}
+    ]
+  },
+  "inventoryThresholds.csv": {
+    "table": "SC_Data.InventoryThreshold",
+    "key_source": "id"
+    , "columns": [
+      {"target": "siteLocationId", "source": {"type": "label", "value": "LocationId"}}
+    , {"target": "productId", "source": {"type": "label", "value": "ProductId"}}
+    , {"target": "quantityUpperThreshold", "source": {"type": "label", "value": "UpperThreshold"}}
+    , {"target": "quantityLowerThreshold", "source": {"type": "label", "value": "LowerThreshold"}}
+    ]
+  },
+  "locations.csv": {
+    "table": "SC_Data.Location",
+    "key_source": "ID"
+    , "columns": [
+      {"target": "name", "source": {"type": "label", "value": "Name"}}
+    , {"target": "type", "source": {"type": "label", "value": "Type"}}
+    , {"target": "status", "source": {"type": "label", "value": "Status"}}
+    , {"target": "street", "source": {"type": "label", "value": "Street"}}
+    , {"target": "city", "source": {"type": "label", "value": "City"}}
+    , {"target": "stateProvince", "source": {"type": "label", "value": "State"}}
+    , {"target": "country", "source": {"type": "label", "value": "Country"}}
+    , {"target": "postalCode", "source": {"type": "label", "value": "Zip"}}
+    , {"target": "coordinates", "source": {"type": "label", "value": "Coordinates"}}
+    ]
+  },
+  "productInventory.csv": {
+    "table": "SC_Data.ProductInventory",
+    "key_source": "id"
+    , "columns": [
+      {"target": "siteLocationId", "source": {"type": "label", "value": "LocationId"}}
+    , {"target": "productId", "source": {"type": "label", "value": "ProductId"}}
+    , {"target": "quantity", "source": {"type": "label", "value": "Quantity"}}
+    , {"target": "quantityUom", "source": {"type": "label", "value": "UoM"}}
+    , {"target": "expirationDate", "source": {"type": "label", "value": "ExpirationDate"}}
+    ]
+  },
+  "products.csv": {
+    "table": "SC_Data.Product",
+    "key_source": "ID"
+    , "columns": [
+      {"target": "name", "source": {"type": "label", "value": "Name"}}
+    , {"target": "type", "source": {"type": "label", "value": "Type"}}
+    , {"target": "productBrand", "source": {"type": "label", "value": "Brand"}}
+    , {"target": "productCategory", "source": {"type": "label", "value": "Category"}}
+    , {"target": "productFamily", "source": {"type": "label", "value": "Family"}}
+    ]
+  },
+  "productSupplier.csv": {
+    "table": "SC_Data.ProductSupplier",
+    "key_source": "ID"
+    , "columns": [
+      {"target": "productId", "source": {"type": "label", "value": "ProductId"}}
+    , {"target": "supplierId", "source": {"type": "label", "value": "SupplierId"}}
+    , {"target": "leadTime", "source": {"type": "label", "value": "LeadTime"}}
+    , {"target": "leadTimeUnit", "source": {"type": "label", "value": "LeadTimeUoM"}}
+    ]
+  },
+  "purchaseOrderLines.csv": {
+    "table": "SC_Data.PurchaseOrderLine",
+    "key_source": "ID"
+    , "columns": [
+      {"target": "purchaseOrderId", "source": {"type": "label", "value": "OrderId"}}
+    , {"target": "lineNumber", "source": {"type": "label", "value": "lineNumber"}}
+    , {"target": "productId", "source": {"type": "label", "value": "ProductId"}}
+    , {"target": "quantity", "source": {"type": "label", "value": "Quantity"}}
+    , {"target": "unitOfMeasure", "source": {"type": "label", "value": "UoM"}}
+    , {"target": "status", "source": {"type": "label", "value": "Status"}}
+    , {"target": "value", "source": {"type": "label", "value": "Value"}}
+    , {"target": "valueCurrency", "source": {"type": "label", "value": "Currency"}}
+    ]
+  },
+  "purchaseOrders.csv": {
+    "table": "SC_Data.PurchaseOrder",
+    "key_source": "ID"
+    , "columns": [
+      {"target": "supplierId", "source": {"type": "label", "value": "SupplierId"}}
+    , {"target": "orderStatus", "source": {"type": "label", "value": "Status"}}
+    , {"target": "orderPlacedDate", "source": {"type": "label", "value": "PlacedDate"}}
+    , {"target": "shipToLocationId", "source": {"type": "label", "value": "ShipTo"}}
+    , {"target": "orderValue", "source": {"type": "label", "value": "OrderValue"}}
+    , {"target": "orderCurrency", "source": {"type": "label", "value": "ValueCurrency"}}
+    , {"target": "requestedShipDate", "source": {"type": "label", "value": "RequestShipDate"}}
+    , {"target": "requestedDeliveryDate", "source": {"type": "label", "value": "RequestedDeliveryDate"}}
+    ]
+  },
+  "salesOrderLines.csv": {
+    "table": "SC_Data.SalesOrderLine",
+    "key_source": "ID"
+    , "columns": [
+      {"target": "salesOrderId", "source": {"type": "label", "value": "OrderId"}}
+    , {"target": "lineNumber", "source": {"type": "label", "value": "lineNumber"}}
+    , {"target": "productId", "source": {"type": "label", "value": "ProductId"}}
+    , {"target": "quantity", "source": {"type": "label", "value": "Quantity"}}
+    , {"target": "unitOfMeasure", "source": {"type": "label", "value": "UoM"}}
+    , {"target": "status", "source": {"type": "label", "value": "Status"}}
+    , {"target": "value", "source": {"type": "label", "value": "Value"}}
+    , {"target": "valueCurrency", "source": {"type": "label", "value": "Currency"}}
+    ]
+  },
+  "salesOrders.csv": {
+    "table": "SC_Data.SalesOrder",
+    "key_source": "ID"
+    , "columns": [
+      {"target": "customerId", "source": {"type": "label", "value": "CustomerId"}}
+    , {"target": "orderStatus", "source": {"type": "label", "value": "Status"}}
+    , {"target": "orderPlacedDate", "source": {"type": "label", "value": "PlacedDate"}}
+    , {"target": "shipToLocationId", "source": {"type": "label", "value": "ShipTo"}}
+    , {"target": "orderValue", "source": {"type": "label", "value": "OrderValue"}}
+    , {"target": "orderCurrency", "source": {"type": "label", "value": "ValueCurrency"}}
+    , {"target": "requestedShipDate", "source": {"type": "label", "value": "RequestShipDate"}}
+    , {"target": "requestedDeliveryDate", "source": {"type": "label", "value": "RequestedDeliveryDate"}}
+    , {"target": "committedShipDate", "source": {"type": "label", "value": "CommittedShipDate"}}
+    , {"target": "committedDeliveryDate", "source": {"type": "label", "value": "CommittedDeliveryDate"}}
+    ]
+  },
+  "salesShipmentLines.csv": {
+    "table": "SC_Data.SalesShipmentLine",
+    "key_source": "ID"
+    , "columns": [
+      {"target": "salesShipmentId", "source": {"type": "label", "value": "ShipmentId"}}
+    , {"target": "lineNumber", "source": {"type": "label", "value": "lineNumber"}}
+    , {"target": "salesOrderLineId", "source": {"type": "label", "value": "OrderLineId"}}
+    , {"target": "salesOrderId", "source": {"type": "label", "value": "OrderId"}}
+    , {"target": "salesOrderLineNumber", "source": {"type": "label", "value": "OrderLineNumber"}}
+    , {"target": "productId", "source": {"type": "label", "value": "ProductId"}}
+    , {"target": "quantityShipped", "source": {"type": "label", "value": "Quantity"}}
+    , {"target": "unitOfMeasure", "source": {"type": "label", "value": "UoM"}}
+    ]
+  },
+  "salesShipments.csv": {
+    "table": "SC_Data.SalesShipment",
+    "key_source": "ID"
+    , "columns": [
+      {"target": "customerId", "source": {"type": "label", "value": "CustomerId"}}
+    , {"target": "status", "source": {"type": "label", "value": "Status"}}
+    , {"target": "carrierId", "source": {"type": "label", "value": "CarrierID"}}
+    , {"target": "originLocationId", "source": {"type": "label", "value": "OriginId"}}
+    , {"target": "destinationLocationId", "source": {"type": "label", "value": "DestinationId"}}
+    , {"target": "actualShipDate", "source": {"type": "label", "value": "ShipDate"}}
+    , {"target": "estimatedTimeOfArrival", "source": {"type": "label", "value": "ETA"}}
+    , {"target": "actualTimeOfArrival", "source": {"type": "label", "value": "DeliveryDate"}}
+    , {"target": "requestedTimeOfArrival", "source": {"type": "label", "value": "RequestedDeliveryDate"}}
+    , {"target": "committedTimeOfArrival", "source": {"type": "label", "value": "CommittedDeliveryDate"}}
+    , {"target": "transportMode", "source": {"type": "label", "value": "TransportMode"}}
+    , {"target": "latestCoordinate", "source": {"type": "label", "value": "LatestCoordinate"}}
+    ]
+  },
+  "suppliers.csv": {
+    "table": "SC_Data.Supplier",
+    "key_source": "ID"
+    , "columns": [
+      {"target": "name", "source": {"type": "label", "value": "Name"}}
+    , {"target": "type", "source": {"type": "label", "value": "Type"}}
+    , {"target": "status", "source": {"type": "label", "value": "Status"}}
+    , {"target": "primaryLocationId", "source": {"type": "label", "value": "PrimaryLocation"}}
+    ]
+  },
+  "supplyShipmentLines.csv": {
+    "table": "SC_Data.SupplyShipmentLine",
+    "key_source": "ID"
+    , "columns": [
+      {"target": "supplyShipmentId", "source": {"type": "label", "value": "ShipmentId"}}
+    , {"target": "lineNumber", "source": {"type": "label", "value": "lineNumber"}}
+    , {"target": "purchaseOrderLineId", "source": {"type": "label", "value": "OrderLineId"}}
+    , {"target": "purchaseOrderId", "source": {"type": "label", "value": "OrderId"}}
+    , {"target": "purchaseOrderLineNumber", "source": {"type": "label", "value": "OrderLineNumber"}}
+    , {"target": "productId", "source": {"type": "label", "value": "ProductId"}}
+    , {"target": "quantityShipped", "source": {"type": "label", "value": "Quantity"}}
+    , {"target": "unitOfMeasure", "source": {"type": "label", "value": "UoM"}}
+    ]
+  },
+  "supplyShipments.csv": {
+    "table": "SC_Data.SupplyShipment",
+    "key_source": "ID"
+    , "columns": [
+      {"target": "supplierId", "source": {"type": "label", "value": "SupplierId"}}
+    , {"target": "status", "source": {"type": "label", "value": "Status"}}
+    , {"target": "carrierId", "source": {"type": "label", "value": "CarrierID"}}
+    , {"target": "originLocationId", "source": {"type": "label", "value": "OriginId"}}
+    , {"target": "destinationLocationId", "source": {"type": "label", "value": "DestinationId"}}
+    , {"target": "actualShipDate", "source": {"type": "label", "value": "ShipDate"}}
+    , {"target": "estimatedTimeOfArrival", "source": {"type": "label", "value": "ETA"}}
+    , {"target": "actualTimeOfArrival", "source": {"type": "label", "value": "DeliveryDate"}}
+    , {"target": "requestedTimeOfArrival", "source": {"type": "label", "value": "RequestedDeliveryDate"}}
+    , {"target": "committedTimeOfArrival", "source": {"type": "label", "value": "CommittedDeliveryDate"}}
+    , {"target": "transportMode", "source": {"type": "label", "value": "TransportMode"}}
+    , {"target": "latestCoordinate", "source": {"type": "label", "value": "LatestCoordinate"}}
+    ]
+  },
+  "humidityReadings.csv": {
+    "table": "TDA.HumidityReading",
+    "key_source": "ID"
+    , "columns": [
+      {"target": "locationId", "source": {"type": "label", "value": "LocationId"}}
+    , {"target": "observedAt", "source": {"type": "label", "value": "ObservedAt"}}
+    , {"target": "relativeHumidity", "source": {"type": "label", "value": "RelativeHumidity"}}
+    , {"target": "unitOfMeasure", "source": {"type": "label", "value": "UoM"}}
+    , {"target": "source", "source": {"type": "label", "value": "Source"}}
+    ]
+  },
+  "humidityPolicies.csv": {
+    "table": "TDA.HumidityPolicy",
+    "key_source": "ID"
+    , "columns": [
+      {"target": "locationId", "source": {"type": "label", "value": "LocationId"}}
+    , {"target": "warningPercent", "source": {"type": "label", "value": "WarningPercent"}}
+    , {"target": "criticalPercent", "source": {"type": "label", "value": "CriticalPercent"}}
+    ]
+  },
+  "stockReservations.csv": {
+    "table": "TDA.StockReservation",
+    "key_source": "ID"
+    , "columns": [
+      {"target": "salesOrderId", "source": {"type": "label", "value": "SalesOrderId"}}
+    , {"target": "salesOrderLineId", "source": {"type": "label", "value": "SalesOrderLineId"}}
+    , {"target": "productId", "source": {"type": "label", "value": "ProductId"}}
+    , {"target": "locationId", "source": {"type": "label", "value": "LocationId"}}
+    , {"target": "quantity", "source": {"type": "label", "value": "Quantity"}}
+    , {"target": "unitOfMeasure", "source": {"type": "label", "value": "UoM"}}
+    , {"target": "reservedAt", "source": {"type": "label", "value": "ReservedAt"}}
+    , {"target": "status", "source": {"type": "label", "value": "Status"}}
+    ]
+  },
+  "inventoryLosses.csv": {
+    "table": "TDA.InventoryLoss",
+    "key_source": "ID"
+    , "columns": [
+      {"target": "inventoryRecordId", "source": {"type": "label", "value": "InventoryRecordId"}}
+    , {"target": "productId", "source": {"type": "label", "value": "ProductId"}}
+    , {"target": "locationId", "source": {"type": "label", "value": "LocationId"}}
+    , {"target": "quantity", "source": {"type": "label", "value": "Quantity"}}
+    , {"target": "unitOfMeasure", "source": {"type": "label", "value": "UoM"}}
+    , {"target": "occurredAt", "source": {"type": "label", "value": "OccurredAt"}}
+    , {"target": "reason", "source": {"type": "label", "value": "Reason"}}
+    ]
+  },
+  "preparationCapacity.csv": {
+    "table": "TDA.PreparationCapacity",
+    "key_source": "ID"
+    , "columns": [
+      {"target": "locationId", "source": {"type": "label", "value": "LocationId"}}
+    , {"target": "capacityDate", "source": {"type": "label", "value": "Date"}}
+    , {"target": "maxAssortments", "source": {"type": "label", "value": "MaxAssortments"}}
+    , {"target": "unitOfMeasure", "source": {"type": "label", "value": "UoM"}}
+    , {"target": "source", "source": {"type": "label", "value": "Source"}}
+    ]
+  },
+  "componentSubstitutions.csv": {
+    "table": "TDA.ComponentSubstitution",
+    "key_source": "ID"
+    , "columns": [
+      {"target": "productId", "source": {"type": "label", "value": "ProductId"}}
+    , {"target": "originalItemId", "source": {"type": "label", "value": "OriginalItemId"}}
+    , {"target": "substituteItemId", "source": {"type": "label", "value": "SubstituteItemId"}}
+    , {"target": "originalQuantity", "source": {"type": "label", "value": "OriginalQuantity"}}
+    , {"target": "substituteQuantity", "source": {"type": "label", "value": "SubstituteQuantity"}}
+    , {"target": "unitOfMeasure", "source": {"type": "label", "value": "UoM"}}
+    ]
+  },
+  "shippingCosts.csv": {
+    "table": "TDA.ShipmentCostObservation",
+    "key_source": "ID"
+    , "columns": [
+      {"target": "shipmentType", "source": {"type": "label", "value": "ShipmentType"}}
+    , {"target": "shipmentId", "source": {"type": "label", "value": "ShipmentId"}}
+    , {"target": "carrierId", "source": {"type": "label", "value": "CarrierId"}}
+    , {"target": "amount", "source": {"type": "label", "value": "Amount"}}
+    , {"target": "currency", "source": {"type": "label", "value": "Currency"}}
+    , {"target": "source", "source": {"type": "label", "value": "Source"}}
+    ]
+  }
+}

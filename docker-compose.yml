@@ -1,6 +1,9 @@
+name: holiday-rush-contest
+
 services:
   sco:
     image: crunchco-compass-sco:2026.1-1.7.3
+    container_name: holiday-rush-iris-serveur
     build:
       context: .
       dockerfile: TDA-Dockerfile
@@ -12,12 +15,19 @@ services:
     volumes:
       - ./external:/external
       - ./src:/opt/tda-python:ro
+      - ./data:/opt/tda-data:ro
+      - ./models:/opt/tda-models:ro
     environment:
       ISC_DATA_DIRECTORY: /external/dur
       PYTHONPATH: /opt/tda-python
+      TDA_CSV_DIR: /opt/tda-data
+      TDA_MAPPING_FILE: /opt/tda-models/TDA-import-mapping.json
+      TDA_IMPORT_LOG_DIR: /external/dur/tda-import-logs
+      TDA_IMPORT_SCHEMA_REVIEWED: ${TDA_IMPORT_SCHEMA_REVIEWED:-0}
 
   webgateway:
     image: containers.intersystems.com/intersystems/webgateway:2026.1
+    container_name: holiday-rush-webgateway
     init: true
     depends_on:
       - sco
@@ -31,6 +41,20 @@ services:
       - ./webgateway/CSP.conf:/webgateway-shared/CSP.conf:ro
       - ./webgateway/CSP.ini:/webgateway-shared/CSP.ini:ro
       - webgateway-data:/webgateway-shared/durable
+
+  swagger:
+    image: swaggerapi/swagger-ui:v5.11.0
+    profiles:
+      - swagger
+    depends_on:
+      - webgateway
+    ports:
+      - "127.0.0.1:8085:8080"
+    environment:
+      URL: /TDA-openapi.json
+    volumes:
+      - ./models/TDA-openapi.json:/usr/share/nginx/html/TDA-openapi.json:ro
+      - ./webgateway/TDA-swagger-nginx.conf:/etc/nginx/templates/default.conf.template:ro
 
   logireport:
     image: ${LOGI_REPORT_IMAGE:-logianalytics/logireport-server:25.3.3-jdk17}
