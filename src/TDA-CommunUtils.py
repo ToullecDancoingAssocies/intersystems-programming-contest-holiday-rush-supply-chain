@@ -130,6 +130,16 @@ class StrUtils:
             return "N"
         return ""
 
+    @staticmethod
+    def convertYesNoToBit(value):
+        """Convertit YES/NO en 1/0 et refuse toute autre valeur."""
+        normalized = str(value).strip().upper()
+        if normalized == "YES":
+            return 1
+        if normalized == "NO":
+            return 0
+        raise ValueError(f"Valeur YES/NO invalide : {value!r}")
+
     # -----------------------------------
     # Normalise le sens de deroulement
     # -----------------------------------

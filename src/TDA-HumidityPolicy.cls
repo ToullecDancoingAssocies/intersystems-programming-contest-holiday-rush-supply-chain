@@ -1,3 +1,4 @@
+/// Ancienne definition : la table SC_Data.HumidityPolicy est creee par le script SQL dedie.
 Class TDA.HumidityPolicy Extends %Persistent
 {
 Property uid As %String(MAXLEN = 256) [ Required ];

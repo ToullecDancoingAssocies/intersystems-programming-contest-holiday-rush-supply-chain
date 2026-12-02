@@ -8,7 +8,7 @@
     , {"target": "parentItemId", "source": {"type": "label", "value": "Parent Item Id"}}
     , {"target": "quantity", "source": {"type": "label", "value": "Quantity"}}
     , {"target": "unitOfMeasure", "source": {"type": "label", "value": "Unit of Measure"}}
-    , {"target": "isAlternate", "source": {"type": "label", "value": "Is Alternate"}}
+    , {"target": "isAlternate", "source": {"type": "label", "value": "Is Alternate"}, "actions": ["yes_no_to_bit"]}
     , {"target": "substituteFor", "source": {"type": "label", "value": "SubstituteFor"}}
     ]
   },
@@ -233,27 +233,29 @@
     ]
   },
   "humidityReadings.csv": {
-    "table": "TDA.HumidityReading",
+    "table": "SC_Data.HumidityReading",
     "key_source": "ID"
     , "columns": [
       {"target": "locationId", "source": {"type": "label", "value": "LocationId"}}
     , {"target": "observedAt", "source": {"type": "label", "value": "ObservedAt"}}
     , {"target": "relativeHumidity", "source": {"type": "label", "value": "RelativeHumidity"}}
-    , {"target": "unitOfMeasure", "source": {"type": "label", "value": "UoM"}}
+    , {"target": "unitOfMeasureId", "source": {"type": "label", "value": "UoM"}, "actions": ["unit_id"]}
     , {"target": "source", "source": {"type": "label", "value": "Source"}}
     ]
   },
   "humidityPolicies.csv": {
-    "table": "TDA.HumidityPolicy",
-    "key_source": "ID"
+    "table": "SC_Data.HumidityPolicy",
+    "key_source": "ID", "key_target": "ID"
     , "columns": [
-      {"target": "locationId", "source": {"type": "label", "value": "LocationId"}}
-    , {"target": "warningPercent", "source": {"type": "label", "value": "WarningPercent"}}
-    , {"target": "criticalPercent", "source": {"type": "label", "value": "CriticalPercent"}}
+      {"target": "LocationId", "source": {"type": "label", "value": "LocationId"}}
+    , {"target": "WarningPercent", "source": {"type": "label", "value": "WarningPercent"}}
+    , {"target": "CriticalPercent", "source": {"type": "label", "value": "CriticalPercent"}}
+    , {"target": "TemperatureMin", "source": {"type": "label", "value": "TemperatureMin"}}
+    , {"target": "TemperatureMax", "source": {"type": "label", "value": "TemperatureMax"}}
     ]
   },
   "stockReservations.csv": {
-    "table": "TDA.StockReservation",
+    "table": "SC_Data.StockReservation",
     "key_source": "ID"
     , "columns": [
       {"target": "salesOrderId", "source": {"type": "label", "value": "SalesOrderId"}}
@@ -261,49 +263,49 @@
     , {"target": "productId", "source": {"type": "label", "value": "ProductId"}}
     , {"target": "locationId", "source": {"type": "label", "value": "LocationId"}}
     , {"target": "quantity", "source": {"type": "label", "value": "Quantity"}}
-    , {"target": "unitOfMeasure", "source": {"type": "label", "value": "UoM"}}
+    , {"target": "unitOfMeasureId", "source": {"type": "label", "value": "UoM"}, "actions": ["unit_id"]}
     , {"target": "reservedAt", "source": {"type": "label", "value": "ReservedAt"}}
     , {"target": "status", "source": {"type": "label", "value": "Status"}}
     ]
   },
   "inventoryLosses.csv": {
-    "table": "TDA.InventoryLoss",
+    "table": "SC_Data.InventoryLoss",
     "key_source": "ID"
     , "columns": [
       {"target": "inventoryRecordId", "source": {"type": "label", "value": "InventoryRecordId"}}
     , {"target": "productId", "source": {"type": "label", "value": "ProductId"}}
     , {"target": "locationId", "source": {"type": "label", "value": "LocationId"}}
     , {"target": "quantity", "source": {"type": "label", "value": "Quantity"}}
-    , {"target": "unitOfMeasure", "source": {"type": "label", "value": "UoM"}}
+    , {"target": "unitOfMeasureId", "source": {"type": "label", "value": "UoM"}, "actions": ["unit_id"]}
     , {"target": "occurredAt", "source": {"type": "label", "value": "OccurredAt"}}
     , {"target": "reason", "source": {"type": "label", "value": "Reason"}}
     ]
   },
   "preparationCapacity.csv": {
-    "table": "TDA.PreparationCapacity",
+    "table": "SC_Data.PreparationCapacity",
     "key_source": "ID"
     , "columns": [
       {"target": "locationId", "source": {"type": "label", "value": "LocationId"}}
     , {"target": "capacityDate", "source": {"type": "label", "value": "Date"}}
     , {"target": "maxAssortments", "source": {"type": "label", "value": "MaxAssortments"}}
-    , {"target": "unitOfMeasure", "source": {"type": "label", "value": "UoM"}}
+    , {"target": "unitOfMeasureId", "source": {"type": "label", "value": "UoM"}, "actions": ["unit_id"]}
     , {"target": "source", "source": {"type": "label", "value": "Source"}}
     ]
   },
   "componentSubstitutions.csv": {
-    "table": "TDA.ComponentSubstitution",
-    "key_source": "ID"
+    "table": "SC_Data.ComponentSubstitution",
+    "key_source": "ID", "key_target": "ID"
     , "columns": [
-      {"target": "productId", "source": {"type": "label", "value": "ProductId"}}
-    , {"target": "originalItemId", "source": {"type": "label", "value": "OriginalItemId"}}
-    , {"target": "substituteItemId", "source": {"type": "label", "value": "SubstituteItemId"}}
-    , {"target": "originalQuantity", "source": {"type": "label", "value": "OriginalQuantity"}}
-    , {"target": "substituteQuantity", "source": {"type": "label", "value": "SubstituteQuantity"}}
-    , {"target": "unitOfMeasure", "source": {"type": "label", "value": "UoM"}}
+      {"target": "ProductId", "source": {"type": "label", "value": "ProductId"}}
+    , {"target": "OriginalItemId", "source": {"type": "label", "value": "OriginalItemId"}}
+    , {"target": "SubstituteItemId", "source": {"type": "label", "value": "SubstituteItemId"}}
+    , {"target": "OriginalQuantity", "source": {"type": "label", "value": "OriginalQuantity"}}
+    , {"target": "SubstituteQuantity", "source": {"type": "label", "value": "SubstituteQuantity"}}
+    , {"target": "UoMId", "source": {"type": "label", "value": "UoM"}, "actions": ["unit_id"]}
     ]
   },
   "shippingCosts.csv": {
-    "table": "TDA.ShipmentCostObservation",
+    "table": "SC_Data.ShipmentCostObservation",
     "key_source": "ID"
     , "columns": [
       {"target": "shipmentType", "source": {"type": "label", "value": "ShipmentType"}}

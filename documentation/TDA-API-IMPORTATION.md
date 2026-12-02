@@ -117,7 +117,7 @@ Cette commande effectue de vrais imports qui modifient la base, et s'arrête au
 premier échec. Elle utilise le compte de démonstration `TDA` / `TDA` par défaut ;
 `TDA_TEST_USER`, `TDA_TEST_PASSWORD` et `TDA_TEST_BASE_URL` permettent de changer
 la cible et le compte. Les tables et leurs dépendances doivent être disponibles :
-l'ordre des CSV est celui des tailles croissantes, pas un ordre de dépendances.
+les référentiels sont importés avant les tables qui les utilisent.
 Pour afficher les tests prévus sans envoyer de requête :
 
 ```powershell
@@ -135,9 +135,9 @@ python tests/TDA-TestCsvImportation.py -f CsvRestImportTests
 Les tests se connectent avec le compte de démonstration `TDA` / `TDA`, vérifient
 le namespace `SC`, puis envoient les fichiers à l'API ; `-f` arrête la suite au
 premier échec. Pour un seul fichier, remplacer `CsvRestImportTests` par exemple
-par `CsvRestImportTests.test_02_carriers`. Ces tests modifient réellement la base,
+par `CsvRestImportTests.test_05_carriers`. Ces tests modifient réellement la base,
 ne sont pas annulés automatiquement et contrôlent la réponse REST, pas encore
-le contenu SQL. L'ordre par taille peut ne pas respecter les dépendances.
+le contenu SQL. L'ordre tient compte des dépendances entre les fichiers connus.
 
 Pour tester le cycle JWT complet avec une **nouvelle session de test**, le compte
 de démonstration `TDA` / `TDA` est utilisé par défaut :
@@ -161,11 +161,17 @@ de configuration JWT ne le crée pas. Pour utiliser un autre compte, définir
 `TDA_TEST_USER` et `TDA_TEST_PASSWORD` dans l'environnement. Ces tests vérifient
 le service JWT natif d'IRIS par des appels REST réels.
 
-Le premier fichier, `humidityPolicies.csv`, est le plus petit (79 octets), mais
-sa table est une extension dont la présence et le mapping doivent être vérifiés.
+Le fichier `humidityPolicies.csv` cible une table d'extension dont la
+présence et le mapping doivent être vérifiés. Ses plages de température par pas
+de 5 °C vont de 0 à 30 °C ; elles sont interprétées borne inférieure incluse
+et borne supérieure exclue. Les seuils de 70 % et 80 % sont des paramètres de
+démonstration identiques pour chaque plage, à valider selon les produits stockés.
+Le choix de la règle en fonction de la température reste à implémenter.
+L'identifiant de la règle initiale est conservé pour que l'UPSERT mette à jour
+cette ligne lors du prochain import.
 Avec `-f`, la suite s'arrête au premier échec. **Ces appels écrivent réellement dans SC** : ils
 ne constituent pas une base de test isolée et ne sont pas annulés en fin de test.
-L'ordre par taille ne respecte pas nécessairement les dépendances entre tables ;
+L'ordre fixe ne respecte pas nécessairement les dépendances entre tables ;
 un échec peut donc imposer de charger les référentiels avant les tables liées.
 Le statut HTTP et l'identifiant d'import ne remplacent pas une vérification SQL
 du contenu des tables. Le test ne prouve pas encore les nombres de lignes insérées.

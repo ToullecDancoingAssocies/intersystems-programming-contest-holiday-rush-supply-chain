@@ -1,4 +1,4 @@
-Class TDA.ShipmentCostObservation Extends %Persistent
+Class TDA.ShipmentCostObservation Extends %Persistent [ SqlSchemaName = SC_Data ]
 {
 Property uid As %String(MAXLEN = 256) [ Required ];
 Property shipmentType As %String(MAXLEN = 32) [ Required ];

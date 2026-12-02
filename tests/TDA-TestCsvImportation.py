@@ -8,16 +8,16 @@ from urllib.request import Request, urlopen
 
 ROOT = Path(__file__).resolve().parents[1]
 
-# Liste explicite : l'ajout ou la suppression d'un CSV oblige a revoir les tests.
+# Les referentiels et commandes precedent les tables qui les referencent.
+# Conserver le meme ordre que IMPORT_ORDER dans TDA-ImportationRunner.py.
 CSV_FILES = (
-    'humidityPolicies.csv', 'carriers.csv', 'suppliers.csv',
-    'componentSubstitutions.csv', 'customers.csv', 'inventoryLosses.csv',
-    'humidityReadings.csv', 'stockReservations.csv', 'BOM.csv', 'locations.csv',
-    'inventoryThresholds.csv', 'products.csv', 'preparationCapacity.csv',
-    'productSupplier.csv', 'demandPlan.csv', 'productInventory.csv',
-    'shippingCosts.csv', 'purchaseOrders.csv', 'purchaseOrderLines.csv',
-    'supplyShipments.csv', 'salesOrders.csv', 'supplyShipmentLines.csv',
-    'salesShipments.csv', 'salesOrderLines.csv', 'salesShipmentLines.csv',
+    'locations.csv', 'products.csv', 'suppliers.csv', 'customers.csv', 'carriers.csv',
+    'productSupplier.csv', 'BOM.csv', 'productInventory.csv', 'inventoryThresholds.csv',
+    'demandPlan.csv', 'purchaseOrders.csv', 'purchaseOrderLines.csv', 'supplyShipments.csv',
+    'supplyShipmentLines.csv', 'salesOrders.csv', 'salesOrderLines.csv', 'salesShipments.csv',
+    'salesShipmentLines.csv', 'humidityPolicies.csv', 'humidityReadings.csv',
+    'stockReservations.csv', 'inventoryLosses.csv', 'preparationCapacity.csv',
+    'componentSubstitutions.csv', 'shippingCosts.csv',
 )
 
 

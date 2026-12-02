@@ -44,7 +44,7 @@ def validate():
         missing = set(required) - set(headers)
         if missing:
             raise ValueError(f"{filename}: missing CSV headers {sorted(missing)}")
-        columns = ["uid"] + [c["target"] for c in config["columns"]]
+        columns = [config.get("key_target", "uid")] + [c["target"] for c in config["columns"]]
         statement = iris.cls("%SQL.Statement")._New()
         status = statement._Prepare(f"SELECT {', '.join(columns)} FROM {config['table']} WHERE 1=0")
         if not iris.system.Status.IsOK(status): # type: ignore
