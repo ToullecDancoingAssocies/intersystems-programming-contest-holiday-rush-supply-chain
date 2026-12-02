@@ -52,9 +52,7 @@ def validate():
     return f"Validated input headers and SQL projections for {len(IMPORT_ORDER)} files"
 
 
-def run_file(filename, schema_reviewed=False):
-    if not schema_reviewed:
-        raise RuntimeError("Review the mappings and validate them against the SC namespace before importing")
+def run_file(filename):
     csv_dir, mapping_file, log_dir, mapping = _settings()
     if filename not in mapping:
         raise ValueError(f"Unknown import file: {filename}")
@@ -68,24 +66,20 @@ def _run_path(filename, csv_path, mapping_file, log_dir, mapping, log_name=None)
     engine.specifics = specifics
     def process(row, concept):
         specifics.process(concept, row)
-    engine.run_template(str(csv_path), str(mapping_file), 1, ",", 1,
+    return engine.run_template(str(csv_path), str(mapping_file), 1, ",", 1,
                         str(log_dir / (log_name or (filename + ".log"))), "UPSERT",
                         "DROP-EMPTY-VALUE", "DROP-EMPTY-VALUE", process, filename)
 
 
-def run_received(filename, csv_path, import_id, schema_reviewed=False):
+def run_received(filename, csv_path, import_id):
     """Import an already received file using its original name for the mapping."""
-    if not schema_reviewed:
-        raise RuntimeError("Review the mappings and validate them against the SC namespace before importing")
     _, mapping_file, log_dir, mapping = _settings()
     if filename not in mapping:
         raise ValueError(f"Unknown import file: {filename}")
-    _run_path(filename, csv_path, mapping_file, log_dir, mapping, import_id + '.log')
+    return _run_path(filename, csv_path, mapping_file, log_dir, mapping, import_id + '.log')
 
 
-def run_all(schema_reviewed=False):
-    if not schema_reviewed:
-        raise RuntimeError("Review the mappings and validate them against the SC namespace before importing")
+def run_all():
     validate()
     for filename in IMPORT_ORDER:
-        run_file(filename, schema_reviewed=True)
+        run_file(filename)

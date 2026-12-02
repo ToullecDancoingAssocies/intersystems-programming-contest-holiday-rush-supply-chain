@@ -1,6 +1,6 @@
 {
   "openapi": "3.0.3",
-  "info": {"title": "Compass API", "version": "1.0.0", "description": "API du POC. Les tokens sont emis par IRIS. L'import necessite la validation prealable du schema et du mapping."},
+  "info": {"title": "Compass API", "version": "1.0.0", "description": "API du POC. Les tokens sont emis par IRIS."},
   "servers": [{"url": "/", "description": "Meme origine que Swagger UI"}],
   "paths": {
     "/api/compass/v1/login": {
@@ -23,7 +23,7 @@
     "/api/compass/v1/importation": {
       "post": {
         "summary": "Importer un fichier CSV complet",
-        "description": "Un CSV par requete. Le nom doit figurer dans le mapping. Le corps JSON entier est limite a 5 Mio. L'import est desactive tant que le schema n'est pas valide.",
+        "description": "Un CSV par requete. Le nom doit figurer dans le mapping. Le corps JSON entier est limite a 5 Mio.",
         "security": [{"bearerAuth": []}],
         "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "required": ["filename", "csv"], "properties": {"filename": {"type": "string", "example": "carriers.csv"}, "csv": {"type": "string", "description": "Contenu complet du fichier CSV en UTF-8"}}}}}},
         "responses": {
@@ -33,8 +33,7 @@
           "403": {"description": "Droit TDA_API manquant"},
           "413": {"description": "Corps trop volumineux"},
           "415": {"description": "Content-Type incorrect"},
-          "500": {"description": "Echec de l'import ou de l'archivage ; verifier la reponse avant de relancer"},
-          "503": {"description": "Import desactive en attente de validation du schema"}
+          "500": {"description": "Echec de l'import ou de l'archivage ; verifier la reponse avant de relancer"}
         }
       }
     }

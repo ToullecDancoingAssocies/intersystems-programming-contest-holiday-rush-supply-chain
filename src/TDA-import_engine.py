@@ -669,19 +669,22 @@ class ImportEngine:
             )
             self.log_info(f"|{StrUtils.repeatChar('-', self.lengthHeader)}|")
 
+            record_count = 0
             with open(self.fullPathCSV, "r", encoding="utf-8", newline="") as f:
                 reader = csv.reader(f, delimiter=self.separator)
                 for i, row in enumerate(reader, start=1):
                     if i <= self.nbrLinesOfHeaderToSkip:
                         continue
                     process_callback(row, opName)
+                    record_count += 1
 
             self.log_info(f"|{StrUtils.repeatChar('-', self.lengthHeader)}|")
             self.log_info("")
             self.log_info("**********")
-            self.log_info("* COMMIT EN COURS *")
+            self.log_info("* COMMIT *")
             self.log_info("**********")
             iris.sql.exec("COMMIT")
+            return record_count
 
         except Exception as e:
             iris.sql.exec("ROLLBACK")

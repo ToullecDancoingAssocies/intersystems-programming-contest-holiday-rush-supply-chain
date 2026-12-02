@@ -37,8 +37,7 @@ Application REST /api/compass/v1 -> classe de dispatch TDA.JwtProbe
 
 La réponse revient par le chemin inverse. `auth-check` et la route POST
 `importation` utilisent l'application REST protégée par le JWT natif d'IRIS.
-L'import réel est désactivé par défaut tant que le schéma et le mapping n'ont
-pas été validés ; voir [la documentation d'importation](documentation/TDA-API-IMPORTATION.md).
+L'import modifie réellement la base ; voir [la documentation d'importation](documentation/TDA-API-IMPORTATION.md).
 
 La configuration Apache [webgateway/CSP.conf](webgateway/CSP.conf) contient :
 

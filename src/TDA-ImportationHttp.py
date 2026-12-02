@@ -2,7 +2,6 @@
 import importlib.util
 import json
 import logging
-import os
 from pathlib import Path
 
 _HERE = Path(__file__).resolve().parent
@@ -29,24 +28,25 @@ def handle(filename, stream):
     def response(code, **fields):
         return json.dumps({'http_status': code, **fields}, ensure_ascii=False)
 
-    # Ce verrou est configure cote serveur, jamais dans le JSON du client.
-    if os.environ.get('TDA_IMPORT_SCHEMA_REVIEWED') != '1':
-        return response(503, error='Import desactive : schema et mapping a valider')
-
     service = _load('tda_import_service', 'TDA-ImportationService.py')
+    table = None
     try:
         content = _read_stream(stream)
         runner = _load('tda_import_runner', 'TDA-ImportationRunner.py')
-        result = service.receive_and_import(filename, content, runner, schema_reviewed=True)
+        table = runner._settings()[3].get(filename, {}).get('table')
+        result = service.receive_and_import(filename, content, runner)
         return response(200, **result)
     except ValueError as exc:
-        return response(400, error=str(exc))
+        return response(400, error=str(exc), _table=table, _record_count=0,
+                        _integration_status='failed')
     except service.ImportFailed as exc:
         logging.exception('Echec de l\'import %s', exc.import_id)
-        return response(500, error='Echec de l\'import ; verifier le journal', import_id=exc.import_id)
+        return response(500, error='Echec de l\'import ; verifier le journal', import_id=exc.import_id,
+                        _table=exc.table, _record_count=0, _integration_status='failed')
     except service.ArchiveFailed as exc:
         logging.exception('Echec d\'archivage %s apres import', exc.import_id)
-        return response(500, error='Import termine mais archivage echoue ; ne pas relancer', import_id=exc.import_id)
+        return response(500, error='Import termine mais archivage echoue ; ne pas relancer', import_id=exc.import_id,
+                        _table=exc.table, _record_count=exc.record_count, _integration_status='imported_archive_failed')
     except Exception:
         logging.exception('Erreur interne pendant l\'import')
         return response(500, error='Erreur interne d\'importation')

@@ -10,23 +10,24 @@ IMPORT_ROOT = Path('/external/dur/tda-import')
 
 
 class ImportFailed(Exception):
-    def __init__(self, import_id, destination):
+    def __init__(self, import_id, destination, table):
         super().__init__('Echec de l\'integration')
         self.import_id = import_id
         self.destination = destination
+        self.table = table
 
 
 class ArchiveFailed(Exception):
-    def __init__(self, import_id, destination):
+    def __init__(self, import_id, destination, table, record_count):
         super().__init__('Integration terminee, archivage echoue ; ne pas relancer automatiquement')
         self.import_id = import_id
         self.destination = destination
+        self.table = table
+        self.record_count = record_count
 
 
-def receive_and_import(filename, content, runner, root=IMPORT_ROOT, schema_reviewed=False):
+def receive_and_import(filename, content, runner, root=IMPORT_ROOT):
     """Validate, persist and import one known CSV; runner is the IRIS import module."""
-    if not schema_reviewed:
-        raise RuntimeError('Le schema et le mapping doivent etre valides avant import')
     if not isinstance(filename, str) or not isinstance(content, str):
         raise ValueError('filename et csv doivent etre des chaines')
     _, _, _, mapping = runner._settings()
@@ -54,17 +55,18 @@ def receive_and_import(filename, content, runner, root=IMPORT_ROOT, schema_revie
     with path.open('x', encoding='utf-8', newline='') as stream:
         stream.write(content.lstrip('\ufeff'))
     try:
-        runner.run_received(filename, path, import_id, schema_reviewed=True)
+        record_count = runner.run_received(filename, path, import_id)
     except Exception as exc:
         destination = error / path.name
         try:
             os.replace(path, destination)
         except OSError:
             destination = path
-        raise ImportFailed(import_id, str(destination)) from exc
+        raise ImportFailed(import_id, str(destination), config['table']) from exc
     destination = archived / path.name
     try:
         os.replace(path, destination)
     except OSError as exc:
-        raise ArchiveFailed(import_id, str(path)) from exc
-    return {'import_id': import_id, 'filename': filename, 'status': 'imported'}
+        raise ArchiveFailed(import_id, str(path), config['table'], record_count) from exc
+    return {'import_id': import_id, 'filename': filename, 'status': 'imported',
+            '_table': config['table'], '_record_count': record_count}

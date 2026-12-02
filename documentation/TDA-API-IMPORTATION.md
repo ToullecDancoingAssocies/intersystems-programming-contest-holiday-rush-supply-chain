@@ -73,19 +73,7 @@ Le contenu doit être validé avant traitement, notamment le nom, les en-têtes 
 la taille. Limite du corps JSON : 5 Mio (réponse 413 au-delà), à
 vérifier avec les limites effectives du serveur web et à adapter aux fichiers.
 
-L'import réel est désactivé par défaut : la variable serveur
-`TDA_IMPORT_SCHEMA_REVIEWED` doit valoir `1` après validation du schéma et du
-mapping. Sinon, une requête JSON valide reçoit HTTP 503 sans import. Pour une
-session PowerShell de développement où cette validation a été effectuée :
-
-```powershell
-$env:TDA_IMPORT_SCHEMA_REVIEWED = '1'
-docker compose up -d sco
-```
-
-Compose doit recréer le conteneur pour appliquer un changement d'environnement.
-Le client ne peut pas activer l'import par le corps JSON. Une nouvelle session
-PowerShell ne conserve pas automatiquement cette variable.
+Une requête valide lance réellement l'import dans le namespace configuré.
 
 Les fichiers reçus sont à déposer sous `/external/dur/tda-import/incoming`, puis
 à déplacer sous `/external/dur/tda-import/archived` en cas de succès ou
@@ -94,7 +82,7 @@ Les fichiers reçus sont à déposer sous `/external/dur/tda-import/incoming`, p
 dépôt sur le poste. Utiliser un identifiant unique pour éviter les collisions et
 ne pas exposer les données ou les jetons dans la réponse HTTP.
 
-Le mapping et les tables cibles doivent être validés avant d'activer l'import.
+Le mapping et les tables cibles doivent correspondre aux données importées.
 Un échec de déplacement après validation en base doit être distingué d'un échec
 de la transaction, afin d'éviter une réintégration par erreur.
 Le service retourne un identifiant unique ; si l'archivage échoue après retour
@@ -116,35 +104,40 @@ Ouvrir http://localhost:8085/. Le conteneur Swagger sert la spécification
 `models/TDA-openapi.json` et relaie `/api/` vers la Web Gateway : le navigateur
 reste ainsi sur la même origine. Le port Swagger est limité à la machine locale.
 Dans Swagger, appeler `/login`, puis cliquer sur **Authorize** et saisir la valeur
-de `access_token`. Ne jamais committer ces jetons. L'authentification n'active pas
-le verrou d'import.
+de `access_token`. Ne jamais committer ces jetons.
 
-Les tests Python isolés ne chargent pas IRIS :
-
-```powershell
-Get-ChildItem tests -Filter 'TDA-Test*.py' | ForEach-Object { python $_.FullName }
-```
-
-Les tests REST sont des tests d'intégration, pas des tests unitaires. Dans la
-session PowerShell contenant le jeton obtenu par `/login` :
+Pour lancer tous les tests REST d'intégration (JWT puis les 25 imports), depuis
+la racine du dépôt :
 
 ```powershell
-$env:TDA_TEST_ACCESS_TOKEN = $jetons.access_token
-$env:TDA_TEST_REST = '1'
-python tests/TDA-TestRestImportation.py
+python tests/TDA-TestAllIntegration.py
 ```
 
-Ces contrôles vérifient l'authentification et le rejet d'un JSON incomplet sans
-charger de données. Le jeton expire : se reconnecter si nécessaire. Pour tester
-ensuite un seul fichier, après validation du schéma et activation du verrou :
+Cette commande effectue de vrais imports qui modifient la base, et s'arrête au
+premier échec. Elle utilise le compte de démonstration `TDA` / `TDA` par défaut ;
+`TDA_TEST_USER`, `TDA_TEST_PASSWORD` et `TDA_TEST_BASE_URL` permettent de changer
+la cible et le compte. Les tables et leurs dépendances doivent être disponibles :
+l'ordre des CSV est celui des tailles croissantes, pas un ordre de dépendances.
+Pour afficher les tests prévus sans envoyer de requête :
 
 ```powershell
-$env:TDA_TEST_FILENAME = 'humidityPolicies.csv'
-$env:TDA_TEST_IMPORT = '1'
-python tests/TDA-TestRestImportation.py
-Remove-Item Env:TDA_TEST_IMPORT
-Remove-Item Env:TDA_TEST_FILENAME
+python tests/TDA-TestAllIntegration.py --list
 ```
+
+`tests/TDA-TestCsvImportation.py` contient un test d'intégration REST
+distinct pour chacun des 25 CSV. Pour les exécuter, après préparation des tables
+nécessaires :
+
+```powershell
+python tests/TDA-TestCsvImportation.py -f CsvRestImportTests
+```
+
+Les tests se connectent avec le compte de démonstration `TDA` / `TDA`, vérifient
+le namespace `SC`, puis envoient les fichiers à l'API ; `-f` arrête la suite au
+premier échec. Pour un seul fichier, remplacer `CsvRestImportTests` par exemple
+par `CsvRestImportTests.test_02_carriers`. Ces tests modifient réellement la base,
+ne sont pas annulés automatiquement et contrôlent la réponse REST, pas encore
+le contenu SQL. L'ordre par taille peut ne pas respecter les dépendances.
 
 Pour tester le cycle JWT complet avec une **nouvelle session de test**, le compte
 de démonstration `TDA` / `TDA` est utilisé par défaut :
@@ -166,16 +159,38 @@ le refresh token de cette nouvelle session ; il n'utilise pas celui de `$jetons`
 Le compte doit exister dans IRIS et avoir les droits nécessaires : le script
 de configuration JWT ne le crée pas. Pour utiliser un autre compte, définir
 `TDA_TEST_USER` et `TDA_TEST_PASSWORD` dans l'environnement. Ces tests vérifient
-le service JWT natif d'IRIS : ce sont des tests d'intégration REST, tandis que les
-tests unitaires simulent les réponses HTTP et ne valident pas la cryptographie JWT.
+le service JWT natif d'IRIS par des appels REST réels.
 
-Ce fichier est le plus petit (79 octets) mais sa table est une extension dont
-la présence et le mapping doivent être vérifiés. Sans `TDA_TEST_FILENAME`, le
-test tente tous les CSV référencés par le mapping, du plus petit au plus grand,
-et s'arrête au premier échec. **Ces appels écrivent réellement dans SC** : ils
+Le premier fichier, `humidityPolicies.csv`, est le plus petit (79 octets), mais
+sa table est une extension dont la présence et le mapping doivent être vérifiés.
+Avec `-f`, la suite s'arrête au premier échec. **Ces appels écrivent réellement dans SC** : ils
 ne constituent pas une base de test isolée et ne sont pas annulés en fin de test.
 L'ordre par taille ne respecte pas nécessairement les dépendances entre tables ;
 un échec peut donc imposer de charger les référentiels avant les tables liées.
 Le statut HTTP et l'identifiant d'import ne remplacent pas une vérification SQL
 du contenu des tables. Le test ne prouve pas encore les nombres de lignes insérées.
 Ne pas relancer automatiquement après une erreur de commit ou d'archivage.
+# Journal des appels API
+
+Les routes applicatives `auth-check`, `importation` et `SEEKDATA` envoient un
+événement à Seq
+(`http://localhost:15341/`). Le nom DNS interne par défaut est
+`http://holiday-rush-seq-log:80` ; `TDA_SEQ_URL` permet de le modifier. Si Seq
+est injoignable ou refuse l'événement, l'appel reste traité et un diagnostic de
+connexion est écrit dans `external/dur/tda-import-logs/seq-unavailable.log`.
+Ce diagnostic ne contient pas l'événement et celui-ci n'est pas renvoyé ensuite.
+Pour un import, seul le nom du fichier est journalisé, avec le code HTTP,
+`IntegrationStatus`, `Table` et `RecordCount`. Ce compteur désigne les lignes
+CSV traitées dans une transaction validée, y compris les mises à jour ; un
+rollback est signalé avec zéro ligne. Une erreur d'archivage après validation
+est distinguée par `imported_archive_failed`. Si la table ou le nombre ne sont
+pas connus (par exemple rejet avant traitement), ils valent `null`.
+Le niveau Seq est `Error` pour une réponse HTTP d'échec (400 ou plus) ou une
+intégration en échec, et `Information` pour une intégration réussie.
+Le niveau `Warning` est réservé aux échecs sans conséquence et aux paramètres
+incohérents mais non critiques ; aucune situation de ce type n'est encore
+identifiée par les points d'entrée actuels.
+Les routes JWT natives et les requêtes refusées avant le dispatch applicatif ne
+passent pas par ce journal. Les journaux détaillés d'import existants restent
+distincts et peuvent contenir des valeurs de lignes.
+
