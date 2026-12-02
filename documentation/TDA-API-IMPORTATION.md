@@ -124,6 +124,35 @@ Pour afficher les tests prévus sans envoyer de requête :
 python tests/TDA-TestAllIntegration.py --list
 ```
 
+Pour charger uniquement le référentiel d'unités et les CSV des localisations,
+produits, fournisseurs, clients et transporteurs :
+
+```powershell
+python tests/TDA-TestReferenceData.py
+```
+
+Ce lanceur initialise les unités par SQL, puis appelle les cinq tests REST
+existants, et s'arrête au premier échec. Il écrit réellement dans IRIS. Docker,
+le conteneur IRIS et l'API REST doivent être disponibles. Ajouter `--list` pour
+voir les tests sans les exécuter.
+
+Pour vider les 25 tables correspondant aux CSV importés et vérifier leur contenu :
+
+```powershell
+python tests/TDA-TestDeleteImportedData.py
+```
+
+Attention : ce test supprime toutes les lignes de ces tables dans `SC`, y compris
+les lignes qui ne proviennent pas des tests. Il utilise une transaction et
+annule les suppressions si une suppression ou une vérification échoue. Le
+référentiel `SC_Data.UnitOfMeasure` est conservé. Docker et le conteneur IRIS
+doivent être accessibles. Si d'autres tables référencent les données à supprimer,
+une contrainte peut empêcher le nettoyage.
+Après validation des suppressions en base, le test supprime les fichiers directement
+présents dans `external/dur/tda-import-logs` et vérifie qu'il n'en reste aucun.
+Les sous-dossiers sont conservés. Si le nettoyage des fichiers échoue, les
+suppression déjà validée en base ne peut pas être annulée par IRIS.
+
 `tests/TDA-TestCsvImportation.py` contient un test d'intégration REST
 distinct pour chacun des 25 CSV. Pour les exécuter, après préparation des tables
 nécessaires :
