@@ -2,6 +2,6 @@
     "objectscript.conn": {
         "server": "scocontest",
         "ns": "SC",
-        "active": true
+        "active": false
     }
 }
