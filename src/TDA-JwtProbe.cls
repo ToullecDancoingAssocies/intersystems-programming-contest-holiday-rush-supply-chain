@@ -9,6 +9,17 @@ XData UrlMap
 <Routes>
   <Route Url="/auth-check" Method="GET" Call="AuthCheck"/>
   <Route Url="/importation" Method="POST" Call="Importation"/>
+  <Route Url="/history/:year/:week" Method="GET" Call="History"/>
+  <Route Url="/SIMPickupRequests" Method="POST" Call="SIMPickupRequests"/>
+  <Route Url="/SIMStockoutAlerts" Method="POST" Call="SIMStockoutAlerts"/>
+  <Route Url="/next-expiring-lot/:productId/:asOf" Method="GET" Call="NextLot"/>
+  <Route Url="/forecasts" Method="POST" Call="CreateForecast"/>
+  <Route Url="/forecasts" Method="GET" Call="ListForecasts"/>
+  <Route Url="/forecasts/:forecastId" Method="GET" Call="GetForecast"/>
+  <Route Url="/receipts" Method="POST" Call="CreateReceipt"/>
+  <Route Url="/receipts" Method="GET" Call="ListReceipts"/>
+  <Route Url="/receipts/:receiptId" Method="GET" Call="GetReceipt"/>
+  <Route Url="/references/:resource" Method="GET" Call="GetReference"/>
 </Routes>
 }
 
@@ -22,6 +33,355 @@ ClassMethod AuthCheck() As %Status
     Do ..LogRequest("GET", "auth-check", %request.GetCgiEnv("QUERY_STRING", ""), 200, "", "", "")
     Write body.%ToJSON()
     Quit $$$OK
+}
+
+/// A single endpoint serves both current and past ISO years.
+ClassMethod History(year As %String, week As %String) As %Status
+{
+    Set %response.ContentType="application/json"
+    If '$SYSTEM.Security.Check("TDA_API","USE") {
+        Set %response.Status=403
+        Write {"error":"Access denied"}.%ToJSON()
+        Quit $$$OK
+    }
+    Try {
+        Set output=##class(%DynamicObject).%FromJSON(..HistoryPython(year,week))
+        Set %response.Status=output.%Get("http_status")
+        Do output.%Remove("http_status")
+        Write output.%ToJSON()
+    } Catch ex {
+        Set %response.Status=500
+        Write {"error":"History query failed"}.%ToJSON()
+    }
+    Do ..LogRequest("GET", "history", year_"/"_week, +%response.Status, "", "", "")
+    Quit $$$OK
+}
+
+ClassMethod HistoryPython(year As %String, week As %String) As %String [ Language = python ]
+{
+    import importlib.util
+    spec = importlib.util.spec_from_file_location('tda_demo', '/opt/tda-python/TDA-DemoData.py')
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module.get_history(year, week)
+}
+
+ClassMethod NextLot(productId As %String, asOf As %String) As %Status
+{
+    Set %response.ContentType="application/json"
+    If '$SYSTEM.Security.Check("TDA_API","USE") {
+        Set %response.Status=403
+        Write {"error":"Access denied"}.%ToJSON()
+        Quit $$$OK
+    }
+    Try {
+        Set output=##class(%DynamicObject).%FromJSON(..NextLotPython(productId,asOf))
+        Set %response.Status=output.%Get("http_status")
+        Do output.%Remove("http_status")
+        Write output.%ToJSON()
+    } Catch ex {
+        Set %response.Status=500
+        Write {"error":"Inventory query failed"}.%ToJSON()
+    }
+    Do ..LogRequest("GET", "next-expiring-lot", productId, +%response.Status, "", "", "")
+    Quit $$$OK
+}
+
+ClassMethod NextLotPython(productId As %String, asOf As %String) As %String [ Language = python ]
+{
+    import importlib.util
+    spec = importlib.util.spec_from_file_location('tda_warehouse_read', '/opt/tda-python/TDA-WarehouseRead.py')
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module.next_lot(productId, asOf)
+}
+
+ClassMethod CreateForecast() As %Status
+{
+    Set %response.ContentType="application/json"
+    If '$SYSTEM.Security.Check("TDA_API","USE") {
+        Set %response.Status=403
+        Write {"error":"Access denied"}.%ToJSON()
+        Quit $$$OK
+    }
+    If $ZCONVERT($PIECE(%request.GetCgiEnv("CONTENT_TYPE", ""),";",1),"L")'="application/json" {
+        Set %response.Status=415
+        Write {"error":"Content-Type application/json required"}.%ToJSON()
+        Quit $$$OK
+    }
+    If %request.Content.Size>65536 {
+        Set %response.Status=413
+        Write {"error":"Body exceeds 65536 bytes"}.%ToJSON()
+        Quit $$$OK
+    }
+    Set valid=1
+    Try {
+        Set input=##class(%DynamicObject).%FromJSON(%request.Content)
+        If ('$IsObject(input)) || ('input.%IsA("%DynamicObject")) Set valid=0
+    } Catch ex {
+        Set valid=0
+    }
+    If 'valid {
+        Set %response.Status=400
+        Write {"error":"JSON object required"}.%ToJSON()
+        Quit $$$OK
+    }
+    Try {
+        Set output=##class(%DynamicObject).%FromJSON(..ForecastPython("create",input.%ToJSON(),$Username))
+        Set %response.Status=output.%Get("http_status")
+        Do output.%Remove("http_status")
+        Write output.%ToJSON()
+    } Catch ex {
+        Set %response.Status=500
+        Write {"error":"Forecast creation failed"}.%ToJSON()
+    }
+    Do ..LogRequest("POST", "forecasts", "", +%response.Status, "SC_Data.TDAForecastDecision", "", "")
+    Quit $$$OK
+}
+
+ClassMethod GetForecast(forecastId As %String) As %Status
+{
+    Set %response.ContentType="application/json"
+    If '$SYSTEM.Security.Check("TDA_API","USE") {
+        Set %response.Status=403
+        Write {"error":"Access denied"}.%ToJSON()
+        Quit $$$OK
+    }
+    Try {
+        Set output=##class(%DynamicObject).%FromJSON(..ForecastPython("get",forecastId,$Username))
+        Set %response.Status=output.%Get("http_status")
+        Do output.%Remove("http_status")
+        Write output.%ToJSON()
+    } Catch ex {
+        Set %response.Status=500
+        Write {"error":"Forecast query failed"}.%ToJSON()
+    }
+    Do ..LogRequest("GET", "forecasts", forecastId, +%response.Status, "", "", "")
+    Quit $$$OK
+}
+
+ClassMethod ListForecasts() As %Status
+{
+    Set %response.ContentType="application/json"
+    If '$SYSTEM.Security.Check("TDA_API","USE") {
+        Set %response.Status=403
+        Write {"error":"Access denied"}.%ToJSON()
+        Quit $$$OK
+    }
+    Try {
+        Set output=##class(%DynamicObject).%FromJSON(..ForecastPython("list","",$Username))
+        Set %response.Status=output.%Get("http_status")
+        Do output.%Remove("http_status")
+        Write output.%ToJSON()
+    } Catch ex {
+        Set %response.Status=500
+        Write {"error":"Forecast listing failed"}.%ToJSON()
+    }
+    Do ..LogRequest("GET", "forecasts", "", +%response.Status, "", "", "")
+    Quit $$$OK
+}
+
+ClassMethod ForecastPython(action As %String, payload As %String, user As %String) As %String [ Language = python ]
+{
+    import importlib.util
+    spec = importlib.util.spec_from_file_location('tda_forecast', '/opt/tda-python/TDA-Forecast.py')
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    if action == 'create':
+        return module.create(payload, user)
+    if action == 'list':
+        return module.list_forecasts()
+    return module.get(payload)
+}
+
+ClassMethod CreateReceipt() As %Status
+{
+    Set %response.ContentType="application/json"
+    If '$SYSTEM.Security.Check("TDA_API","USE") {
+        Set %response.Status=403
+        Write {"error":"Access denied"}.%ToJSON()
+        Quit $$$OK
+    }
+    If $ZCONVERT($PIECE(%request.GetCgiEnv("CONTENT_TYPE", ""),";",1),"L")'="application/json" {
+        Set %response.Status=415
+        Write {"error":"Content-Type application/json required"}.%ToJSON()
+        Quit $$$OK
+    }
+    If %request.Content.Size>65536 {
+        Set %response.Status=413
+        Write {"error":"Body exceeds 65536 bytes"}.%ToJSON()
+        Quit $$$OK
+    }
+    Set valid=1
+    Try {
+        Set input=##class(%DynamicObject).%FromJSON(%request.Content)
+        If ('$IsObject(input)) || ('input.%IsA("%DynamicObject")) Set valid=0
+    } Catch ex {
+        Set valid=0
+    }
+    If 'valid {
+        Set %response.Status=400
+        Write {"error":"JSON object required"}.%ToJSON()
+        Quit $$$OK
+    }
+    Try {
+        Set output=##class(%DynamicObject).%FromJSON(..ReceiptPython("create",input.%ToJSON(),$Username))
+        Set %response.Status=output.%Get("http_status")
+        Do output.%Remove("http_status")
+        Write output.%ToJSON()
+    } Catch ex {
+        Set %response.Status=500
+        Write {"error":"Receipt creation failed"}.%ToJSON()
+    }
+    Do ..LogRequest("POST", "receipts", "", +%response.Status, "SC_Data.TDAGoodsReceipt", "", "")
+    Quit $$$OK
+}
+
+ClassMethod GetReceipt(receiptId As %String) As %Status
+{
+    Set %response.ContentType="application/json"
+    If '$SYSTEM.Security.Check("TDA_API","USE") {
+        Set %response.Status=403
+        Write {"error":"Access denied"}.%ToJSON()
+        Quit $$$OK
+    }
+    Try {
+        Set output=##class(%DynamicObject).%FromJSON(..ReceiptPython("get",receiptId,$Username))
+        Set %response.Status=output.%Get("http_status")
+        Do output.%Remove("http_status")
+        Write output.%ToJSON()
+    } Catch ex {
+        Set %response.Status=500
+        Write {"error":"Receipt query failed"}.%ToJSON()
+    }
+    Do ..LogRequest("GET", "receipts", receiptId, +%response.Status, "", "", "")
+    Quit $$$OK
+}
+
+ClassMethod ReceiptPython(action As %String, payload As %String, user As %String) As %String [ Language = python ]
+{
+    import importlib.util
+    spec = importlib.util.spec_from_file_location('tda_receipt', '/opt/tda-python/TDA-Receipt.py')
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    if action == 'create':
+        return module.create(payload, user)
+    if action == 'list':
+        return module.list_receipts()
+    return module.get(payload)
+}
+
+ClassMethod ListReceipts() As %Status
+{
+    Set %response.ContentType="application/json"
+    If '$SYSTEM.Security.Check("TDA_API","USE") {
+        Set %response.Status=403
+        Write {"error":"Access denied"}.%ToJSON()
+        Quit $$$OK
+    }
+    Try {
+        Set output=##class(%DynamicObject).%FromJSON(..ReceiptPython("list","",$Username))
+        Set %response.Status=output.%Get("http_status")
+        Do output.%Remove("http_status")
+        Write output.%ToJSON()
+    } Catch ex {
+        Set %response.Status=500
+        Write {"error":"Receipt listing failed"}.%ToJSON()
+    }
+    Do ..LogRequest("GET", "receipts", "", +%response.Status, "", "", "")
+    Quit $$$OK
+}
+
+ClassMethod GetReference(resource As %String) As %Status
+{
+    Set %response.ContentType="application/json"
+    If '$SYSTEM.Security.Check("TDA_API","USE") {
+        Set %response.Status=403
+        Write {"error":"Access denied"}.%ToJSON()
+        Quit $$$OK
+    }
+    Try {
+        Set output=##class(%DynamicObject).%FromJSON(..ReferencePython(resource))
+        Set %response.Status=output.%Get("http_status")
+        Do output.%Remove("http_status")
+        Write output.%ToJSON()
+    } Catch ex {
+        Set %response.Status=500
+        Write {"error":"Reference query failed"}.%ToJSON()
+    }
+    Do ..LogRequest("GET", "references", resource, +%response.Status, "", "", "")
+    Quit $$$OK
+}
+
+ClassMethod ReferencePython(resource As %String) As %String [ Language = python ]
+{
+    import importlib.util
+    spec = importlib.util.spec_from_file_location('tda_warehouse_read', '/opt/tda-python/TDA-WarehouseRead.py')
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module.reference(resource)
+}
+
+ClassMethod SIMPickupRequests() As %Status
+{
+    Quit ..SIMRequest("PICKUP")
+}
+
+ClassMethod SIMStockoutAlerts() As %Status
+{
+    Quit ..SIMRequest("STOCKOUT")
+}
+
+ClassMethod SIMRequest(kind As %String) As %Status [ Private ]
+{
+    Set %response.ContentType="application/json"
+    If '$SYSTEM.Security.Check("TDA_API","USE") {
+        Set %response.Status=403
+        Write {"error":"Access denied"}.%ToJSON()
+        Quit $$$OK
+    }
+    If $ZCONVERT($PIECE(%request.GetCgiEnv("CONTENT_TYPE", ""),";",1),"L")'="application/json" {
+        Set %response.Status=415
+        Write {"error":"Content-Type application/json required"}.%ToJSON()
+        Quit $$$OK
+    }
+    If %request.Content.Size>8192 {
+        Set %response.Status=413
+        Write {"error":"Body exceeds 8192 bytes"}.%ToJSON()
+        Quit $$$OK
+    }
+    Set valid=1
+    Try {
+        Set input=##class(%DynamicObject).%FromJSON(%request.Content)
+        If ('$IsObject(input)) || ('input.%IsA("%DynamicObject")) Set valid=0
+    } Catch ex {
+        Set valid=0
+    }
+    If 'valid {
+        Set %response.Status=400
+        Write {"error":"JSON object required"}.%ToJSON()
+        Quit $$$OK
+    }
+    Try {
+        Set output=##class(%DynamicObject).%FromJSON(..SIMPython(kind,input.%ToJSON()))
+        Set %response.Status=output.%Get("http_status")
+        Do output.%Remove("http_status")
+        Write output.%ToJSON()
+    } Catch ex {
+        Set %response.Status=500
+        Write {"error":"Unable to record simulated request"}.%ToJSON()
+    }
+    Do ..LogRequest("POST", "SIM"_kind, "", +%response.Status, "SC_Data.TDASimRequest", "", "")
+    Quit $$$OK
+}
+
+ClassMethod SIMPython(kind As %String, body As %String) As %String [ Language = python ]
+{
+    import importlib.util
+    spec = importlib.util.spec_from_file_location('tda_demo', '/opt/tda-python/TDA-DemoData.py')
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module.receive_sim(kind, body)
 }
 
 ClassMethod Importation() As %Status

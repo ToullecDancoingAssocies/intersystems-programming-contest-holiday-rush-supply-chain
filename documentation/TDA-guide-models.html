@@ -1,0 +1,8 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Create the model structures</title><link rel="stylesheet" href="TDA-guide.css"></head>
+<body><header><p>Holiday Rush · Deployment Guide</p><h1>2. Create the model structures</h1></header>
+<p>From the repository root, with IRIS running and the <code>SC</code> namespace available:</p><pre><code>python tests/TDA-TestCreateModels.py</code></pre>
+<p>This integration test creates the units table, the seven import extensions and the proposed demonstrator tables if needed. It then checks key columns and the columns required by the imports. It does not load CSV files. The native SCO tables must already exist.</p>
+<div class="note"><p><code>CREATE TABLE IF NOT EXISTS</code> does not modify an existing table. If a column is missing, the test fails: inspect the schema and apply the appropriate migration before continuing. This check does not validate all types, indexes or relationships.</p></div>
+<p>By default, the test targets the <code>holiday-rush-iris-serveur</code> container, the <code>IRIS</code> instance and the <code>SC</code> namespace. Use <code>TDA_IRIS_CONTAINER</code>, <code>TDA_IRIS_INSTANCE</code> and <code>TDA_IRIS_NAMESPACE</code> to change these settings.</p>
+<nav aria-label="Navigation"><a href="TDA-guide-connection.html">← Previous</a><a href="TDA-guide-index.html">Contents</a><a href="TDA-guide-reference-data.html">Next →</a></nav></body></html>

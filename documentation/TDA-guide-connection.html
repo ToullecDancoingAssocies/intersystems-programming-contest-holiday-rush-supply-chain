@@ -1,0 +1,8 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Getting started and the TDA account</title><link rel="stylesheet" href="TDA-guide.css"></head>
+<body><header><p>Holiday Rush · Deployment Guide</p><h1>1. Getting started and the TDA account</h1></header>
+<p>From the repository root, start Docker Desktop and then the services:</p><pre><code>docker compose up -d sco webgateway</code></pre>
+<p>Check that the <code>SC</code> namespace exists in IRIS. The demo account used by the tests is <code>TDA</code> / <code>TDA</code>; it must already exist in this instance and have the necessary permissions. Data and accounts stored in <code>external/</code> are not transferred through Git.</p>
+<p>To install the REST classes and configure JWT:</p><pre><code>.\deploiement\TDA-SetupJwt.ps1</code></pre>
+<p>This script does not create the account or grant its permissions. It does not automatically replace an incompatible existing configuration. To use Swagger:</p><pre><code>docker compose --profile swagger up -d swagger</code></pre><p>Open <a href="http://localhost:8085/">Swagger</a> and call <code>/login</code>. Do not share the resulting tokens.</p>
+<nav aria-label="Navigation"><a href="TDA-guide-index.html">← Previous</a><a href="TDA-guide-index.html">Contents</a><a href="TDA-guide-models.html">Next →</a></nav></body></html>

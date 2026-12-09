@@ -1,0 +1,5 @@
+; Reglages Python observes pour l'image SCO 2026.1 utilisee par ce projet.
+[config]
+PythonPath=/opt/tda-python
+PythonRuntimeLibrary=/usr/lib/x86_64-linux-gnu/libpython3.12.so.1.0
+PythonRuntimeLibraryVersion=3.12

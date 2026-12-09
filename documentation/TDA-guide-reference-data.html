@@ -1,0 +1,8 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Load reference data</title><link rel="stylesheet" href="TDA-guide.css"></head>
+<body><header><p>Holiday Rush · Deployment Guide</p><h1>3. Load reference data</h1></header>
+<p>After preparing the structures and TDA account, run from the repository root:</p><pre><code>python tests/TDA-TestReferenceData.py</code></pre>
+<p>The launcher initializes units, demonstrator receipt reference values and three areas of 100 cells, then imports locations, products, suppliers, customers and carriers through REST. It stops at the first failure and modifies the database. Run the model creation test first. Docker, IRIS and the REST API must be available.</p>
+<p>To list the tests without running them:</p><pre><code>python tests/TDA-TestReferenceData.py --list</code></pre>
+<p>The default REST account is <code>TDA</code> / <code>TDA</code>. Use <code>TDA_TEST_USER</code>, <code>TDA_TEST_PASSWORD</code> and <code>TDA_TEST_BASE_URL</code> to change the configuration. The CSV tests check REST responses; they do not yet verify the data using SQL.</p>
+<nav aria-label="Navigation"><a href="TDA-guide-models.html">← Previous</a><a href="TDA-guide-index.html">Contents</a><a href="TDA-deployment-guide.html">Next →</a></nav></body></html>

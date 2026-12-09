@@ -1,5 +1,15 @@
 # Objectif du dépôt
 
+## Reprise du 9 décembre 2026
+
+- Le guide HTML en anglais commence à `documentation/TDA-guide-index.html` ; les flux et limitations du simulateur sont dans `documentation/TDA-guide-flows.html`. Le joueur fait lui-même ses prévisions ; les seuils environnementaux par article sont des axiomes de Sam, pas des données fabricants.
+- L'historique est fictif, hebdomadaire, séparé du stock opérationnel et chargé par `tests/TDA-TestHistoryData.py`. La route unique `/api/compass/v1/history/{year}/{week}` sert l'année ISO courante et les cinq précédentes ; la date de référence est configurable par `TDA_HISTORY_AS_OF`, la semaine 23 n'est qu'un exemple. Les consommateurs externes simulés ont un préfixe `SIM` ; leur enregistrement REST ne met pas en œuvre le moteur de simulation.
+- Pour les structures et la préparation du démonstrateur, consulter la mise à jour dans `REPRISECONTEXT.MD`. Les nouvelles tables sont des structures de travail : les règles, relations et workflows ne sont pas tous implémentés. Le lanceur `deploiement/TDA-Deploy.ps1 -AllowAnonymous` exécute aussi les tests de chargement des références et de l'historique ; ils modifient la base.
+- Sam choisit dans le futur front le nombre d'années de comparaison. Le back-end opérationnel est en construction : prévisions, lecture des référentiels, saisie des réceptions en attente et sélection prudente d'un lot sont disponibles, mais les workflows complets ne le sont pas. Règles choisies : rupture globale A+B, quarantaine suivie d'une décision de perte de Sam, disponibilité après validation du contrôle. Hypothèse de jeu : 90 jours simulés en 30 minutes réelles, soit 20 secondes par jour simulé.
+- Surveiller uniquement l'humidité et la température intérieures des magasins de stockage A et B. L'utilisateur exclut la météo extérieure du projet ; l'énoncé du concours mentionne néanmoins une source météo, écart potentiel à signaler sans réintroduire ce flux.
+- Sam doit saisir article, quantité, fournisseur et date/heure simulées de commande. Un ordonnanceur encore à développer appellera un consommateur fournisseur REST simulé `SIM` à l'échéance ; le moteur devra simuler avance et retard. L'API de prévision actuelle stocke seulement la date de besoin, pas la date de commande ni le fournisseur.
+- Ordre de travail : définir structures, flux et contrats du back-end ; construire le moteur fournisseurs/livreur/clients ; jouer une partie via les API et IRIS pour vérifier les points d'entrée ; définir puis tester des scénarios facile, difficile et catastrophique avec des écarts-types croissants. Ne pas considérer ces étapes comme déjà achevées.
+
 L'objectif de ce dépôt est de développer l'application pour le concours InterSystems « Holiday Rush: Supply Chain » :
 
 https://community.intersystems.com/post/intersystems-programming-contest-holiday-rush-supply-chain

@@ -47,12 +47,20 @@ class ReferenceUnitTests(unittest.TestCase):
         self.assertIn('TDA_UNITS_OK', output)
         self.assertNotIn('TDA_UNITS_FAILED', output)
 
+    def test_load_demo_references(self):
+        spec = importlib.util.spec_from_file_location('demo_seed', ROOT / 'tests' / 'TDA-TestDemoSeed.py')
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        output = module.invoke_setup(['SeedReference()', 'VerifyReference()'])
+        self.assertIn('TDA_DEMO_REFERENCE_OK', output)
+        self.assertIn('TDA_DEMO_REFERENCE_VERIFIED', output)
+
 
 def load_suite():
     spec = importlib.util.spec_from_file_location('tda_csv_reference_tests', ROOT / 'tests' / 'TDA-TestCsvImportation.py')
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    suite = unittest.TestSuite([ReferenceUnitTests('test_load_units')])
+    suite = unittest.TestSuite([ReferenceUnitTests('test_load_units'), ReferenceUnitTests('test_load_demo_references')])
     for filename in REFERENCE_CSV:
         index = module.CSV_FILES.index(filename) + 1
         method = 'test_{:02d}_{}'.format(index, filename.removesuffix('.csv'))

@@ -1,0 +1,4 @@
+services:
+  sco:
+    environment:
+      ISC_CPF_MERGE_FILE: /external/tda-config/TDA-iris-merge.cpf
