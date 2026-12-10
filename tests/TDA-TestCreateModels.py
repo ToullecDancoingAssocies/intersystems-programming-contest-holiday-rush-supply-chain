@@ -43,9 +43,9 @@ class CreateModelTests(unittest.TestCase):
                       'TDAGoodsReceipt', 'TDAGoodsReceiptLine', 'TDAEnvironmentReading',
                       'TDAItemEnvironmentPolicy', 'TDAControlCommand', 'TDAControlResult',
                       'TDAPickupRequest', 'TDAPickupRequestLine', 'TDAPickupEvent',
-                      'TDADeliveryNote', 'TDADeliveryNoteLine', 'TDASimRequest',
+                      'TDADeliveryNote', 'TDADeliveryNoteLine', 'TDAOperationalRequest',
                       'TDASimulationRun', 'TDASimulationEvent', 'TDAForecastDecision',
-                      'TDAForecastLine', 'TDAHistoryWeek', 'TDAHistoryDemand', 'TDAHistoryStock'):
+                      'TDAForecastLine', 'TDAGameRun', 'TDAGameOrder', 'TDAHistoryWeek', 'TDAHistoryDemand', 'TDAHistoryStock'):
             statements.append((table, 'SELECT ID FROM SC_Data.' + table + ' WHERE 1=0' if table not in
                                ('TDAReceiptStatus', 'TDAItemCondition', 'TDAReceiptReason') else
                                'SELECT Code, Label FROM SC_Data.' + table + ' WHERE 1=0'))
@@ -53,7 +53,7 @@ class CreateModelTests(unittest.TestCase):
             'TDAHistoryWeek': 'ISOYear, ISOWeek, OrderCount, AssortmentCount, Source',
             'TDAHistoryDemand': 'WeekID, ProductID, DirectQuantity, AssortmentQuantity, UoM',
             'TDAHistoryStock': 'WeekID, AreaID, ProductID, Quantity, UoM',
-            'TDASimRequest': 'RequestType, RequestedAt, Payload, Status',
+            'TDAOperationalRequest': 'RequestType, RequestedAt, Payload, Status',
             'TDAStorageCell': 'AreaID, CellNumber',
             'TDAGoodsReceiptLine': 'ReceiptID, ProductID, ExpectedQuantity, CountedQuantity, AcceptedQuantity, RejectedQuantity, ConditionCode, ReasonCode',
             'TDAEnvironmentReading': 'AreaID, ObservedAt, Temperature, Humidity, Source',

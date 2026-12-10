@@ -3,6 +3,18 @@
   "info": {"title": "Compass API", "version": "1.0.0", "description": "API du POC. Les tokens sont emis par IRIS."},
   "servers": [{"url": "/", "description": "Meme origine que Swagger UI"}],
   "paths": {
+    "/api/compass/v1/game-runs": {
+      "post": {"summary": "Start a timed simulation", "security": [{"bearerAuth": []}], "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "required": ["gameId", "durationSeconds", "hourSeconds"], "properties": {"gameId": {"type": "string"}, "durationSeconds": {"type": "number", "exclusiveMinimum": true, "minimum": 0}, "hourSeconds": {"type": "number", "exclusiveMinimum": true, "minimum": 0}}}}}}, "responses": {"201": {"description": "Run created; returns runId and startedEpoch"}, "400": {"description": "Invalid settings"}}}
+    },
+    "/api/compass/v1/game-runs/{runId}/orders": {
+      "parameters": [{"name": "runId", "in": "path", "required": true, "schema": {"type": "string"}}],
+      "post": {"summary": "Create a customer order in SCO for a game", "security": [{"bearerAuth": []}], "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "required": ["event"], "properties": {"event": {"type": "object", "description": "Customer order from the game file"}}}}}}, "responses": {"201": {"description": "Order recorded; returns orderId"}, "409": {"description": "Duplicate event or game ended"}}},
+      "get": {"summary": "List game orders and confirmed pickup steps", "security": [{"bearerAuth": []}], "responses": {"200": {"description": "Orders"}, "404": {"description": "Run not found"}}}
+    },
+    "/api/compass/v1/game-runs/{runId}/orders/{orderId}/pickup": {
+      "parameters": [{"name": "runId", "in": "path", "required": true, "schema": {"type": "string"}}, {"name": "orderId", "in": "path", "required": true, "schema": {"type": "string"}}],
+      "post": {"summary": "Confirm that the complete order was picked up", "description": "Records an operator confirmation; does not change SCO inventory or schedule a carrier.", "security": [{"bearerAuth": []}], "responses": {"200": {"description": "Pickup confirmed"}, "404": {"description": "Run or order not found"}, "409": {"description": "Already confirmed or game ended"}}}
+    },
     "/api/compass/v1/login": {
       "post": {
         "summary": "Obtenir les jetons JWT",
@@ -40,11 +52,11 @@
     "/api/compass/v1/next-expiring-lot/{productId}/{asOf}": {
       "get": {"summary": "Get the next eligible inventory lot", "description": "Excludes expired lots, lots expiring through 21 days after asOf, depleted lots, and unverified non-empty statuses. Returns 409 if application reservations exist and are not reconciled.", "security": [{"bearerAuth": []}], "parameters": [{"name": "productId", "in": "path", "required": true, "schema": {"type": "string"}}, {"name": "asOf", "in": "path", "required": true, "schema": {"type": "string", "format": "date"}}], "responses": {"200": {"description": "Eligible lot"}, "400": {"description": "Invalid date or product"}, "404": {"description": "No eligible lot"}, "409": {"description": "Reservations require reconciliation"}}}
     },
-    "/api/compass/v1/SIMPickupRequests": {
-      "post": {"summary": "Record a simulated carrier pickup request", "security": [{"bearerAuth": []}], "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "required": ["requestId", "pickupDate", "packageCount"], "properties": {"requestId": {"type": "string"}, "pickupDate": {"type": "string", "format": "date"}, "packageCount": {"type": "integer", "minimum": 1}}}}}}, "responses": {"201": {"description": "Request recorded"}, "200": {"description": "Duplicate request already recorded"}, "400": {"description": "Invalid request"}, "409": {"description": "Request ID reused with different content"}}}
+    "/api/compass/v1/pickup-requests": {
+      "post": {"summary": "Record an internal carrier pickup request", "description": "Records a request in IRIS only. It does not notify the external simulated carrier or schedule pickup.", "security": [{"bearerAuth": []}], "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "required": ["requestId", "pickupDate", "packageCount"], "properties": {"requestId": {"type": "string"}, "pickupDate": {"type": "string", "format": "date"}, "packageCount": {"type": "integer", "minimum": 1}}}}}}, "responses": {"201": {"description": "Request recorded"}, "200": {"description": "Duplicate request already recorded"}, "400": {"description": "Invalid request"}, "409": {"description": "Request ID reused with different content"}}}
     },
-    "/api/compass/v1/SIMStockoutAlerts": {
-      "post": {"summary": "Record a simulated stockout alert", "security": [{"bearerAuth": []}], "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "required": ["requestId", "productId"], "properties": {"requestId": {"type": "string"}, "productId": {"type": "string"}}}}}}, "responses": {"201": {"description": "Alert recorded"}, "200": {"description": "Duplicate alert already recorded"}, "400": {"description": "Invalid request"}, "409": {"description": "Request ID reused with different content"}}}
+    "/api/compass/v1/stockout-alerts": {
+      "post": {"summary": "Record an internal stockout alert request", "description": "Records an internal alert request; does not detect a stockout.", "security": [{"bearerAuth": []}], "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "required": ["requestId", "productId"], "properties": {"requestId": {"type": "string"}, "productId": {"type": "string"}}}}}}, "responses": {"201": {"description": "Alert recorded"}, "200": {"description": "Duplicate alert already recorded"}, "400": {"description": "Invalid request"}, "409": {"description": "Request ID reused with different content"}}}
     },
     "/api/compass/v1/history/{year}/{week}": {
       "get": {

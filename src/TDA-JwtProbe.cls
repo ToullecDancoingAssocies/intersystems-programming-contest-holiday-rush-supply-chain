@@ -7,11 +7,15 @@ Parameter CONTENTTYPE = "application/json";
 XData UrlMap
 {
 <Routes>
+  <Route Url="/game-runs" Method="POST" Call="GameStart"/>
+  <Route Url="/game-runs/:runId/orders" Method="POST" Call="GameOrder"/>
+  <Route Url="/game-runs/:runId/orders" Method="GET" Call="GameOrders"/>
+  <Route Url="/game-runs/:runId/orders/:orderId/pickup" Method="POST" Call="GamePickup"/>
   <Route Url="/auth-check" Method="GET" Call="AuthCheck"/>
   <Route Url="/importation" Method="POST" Call="Importation"/>
   <Route Url="/history/:year/:week" Method="GET" Call="History"/>
-  <Route Url="/SIMPickupRequests" Method="POST" Call="SIMPickupRequests"/>
-  <Route Url="/SIMStockoutAlerts" Method="POST" Call="SIMStockoutAlerts"/>
+  <Route Url="/pickup-requests" Method="POST" Call="PickupRequests"/>
+  <Route Url="/stockout-alerts" Method="POST" Call="StockoutAlerts"/>
   <Route Url="/next-expiring-lot/:productId/:asOf" Method="GET" Call="NextLot"/>
   <Route Url="/forecasts" Method="POST" Call="CreateForecast"/>
   <Route Url="/forecasts" Method="GET" Call="ListForecasts"/>
@@ -21,6 +25,80 @@ XData UrlMap
   <Route Url="/receipts/:receiptId" Method="GET" Call="GetReceipt"/>
   <Route Url="/references/:resource" Method="GET" Call="GetReference"/>
 </Routes>
+}
+
+ClassMethod GameStart() As %Status
+{
+    Quit ..GameRequest("start","","")
+}
+
+ClassMethod GameOrder(runId As %String) As %Status
+{
+    Quit ..GameRequest("order",runId,"")
+}
+
+ClassMethod GameOrders(runId As %String) As %Status
+{
+    Quit ..GameRequest("list",runId,"")
+}
+
+ClassMethod GamePickup(runId As %String, orderId As %String) As %Status
+{
+    Quit ..GameRequest("pickup",runId,orderId)
+}
+
+ClassMethod GameRequest(action As %String, runId As %String, orderId As %String) As %Status [ Private ]
+{
+    Set %response.ContentType="application/json"
+    If '$SYSTEM.Security.Check("TDA_API","USE") {
+        Set %response.Status=403
+        Write {"error":"Access denied"}.%ToJSON()
+        Quit $$$OK
+    }
+    Set body="{}"
+    Set inputError=0
+    If (action="start") || (action="order") {
+        If $ZCONVERT($PIECE(%request.GetCgiEnv("CONTENT_TYPE", ""),";",1),"L")'="application/json" {
+            Set inputError=415
+        }
+        If %request.Content.Size>65536 {
+            Set inputError=413
+        }
+        If inputError=0 {
+        Try {
+            Set input=##class(%DynamicObject).%FromJSON(%request.Content)
+            If ('$IsObject(input)) || ('input.%IsA("%DynamicObject")) { Throw ##class(%Exception.General).%New() }
+            Set body=input.%ToJSON()
+        } Catch ex {
+            Set inputError=400
+        }
+        }
+    }
+    If inputError {
+        Set %response.Status=inputError
+        Write {"error":"Invalid request body"}.%ToJSON()
+        Quit $$$OK
+    }
+    Try {
+        Set output=##class(%DynamicObject).%FromJSON(..GamePython(action,runId,orderId,body,$Username))
+        Set %response.Status=output.%Get("http_status")
+        Do output.%Remove("http_status")
+        Write output.%ToJSON()
+    } Catch ex {
+        Set %response.Status=500
+        Write {"error":"Game operation failed"}.%ToJSON()
+    }
+    Do ..LogRequest(%request.Method,"game-runs",runId,+%response.Status,"","","")
+    Quit $$$OK
+}
+
+ClassMethod GamePython(action As %String, runId As %String, orderId As %String, body As %String, user As %String) As %String [ Language = python ]
+{
+    import importlib.util
+    spec = importlib.util.spec_from_file_location('tda_game_api', '/opt/tda-python/TDA-GameApi.py')
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module.handle(action, runId, orderId, body, user)
 }
 
 ClassMethod AuthCheck() As %Status
@@ -322,17 +400,17 @@ ClassMethod ReferencePython(resource As %String) As %String [ Language = python 
     return module.reference(resource)
 }
 
-ClassMethod SIMPickupRequests() As %Status
+ClassMethod PickupRequests() As %Status
 {
-    Quit ..SIMRequest("PICKUP")
+    Quit ..OperationalRequest("PICKUP")
 }
 
-ClassMethod SIMStockoutAlerts() As %Status
+ClassMethod StockoutAlerts() As %Status
 {
-    Quit ..SIMRequest("STOCKOUT")
+    Quit ..OperationalRequest("STOCKOUT")
 }
 
-ClassMethod SIMRequest(kind As %String) As %Status [ Private ]
+ClassMethod OperationalRequest(kind As %String) As %Status [ Private ]
 {
     Set %response.ContentType="application/json"
     If '$SYSTEM.Security.Check("TDA_API","USE") {
@@ -363,7 +441,7 @@ ClassMethod SIMRequest(kind As %String) As %Status [ Private ]
         Quit $$$OK
     }
     Try {
-        Set output=##class(%DynamicObject).%FromJSON(..SIMPython(kind,input.%ToJSON()))
+        Set output=##class(%DynamicObject).%FromJSON(..OperationalRequestPython(kind,input.%ToJSON()))
         Set %response.Status=output.%Get("http_status")
         Do output.%Remove("http_status")
         Write output.%ToJSON()
@@ -371,17 +449,17 @@ ClassMethod SIMRequest(kind As %String) As %Status [ Private ]
         Set %response.Status=500
         Write {"error":"Unable to record simulated request"}.%ToJSON()
     }
-    Do ..LogRequest("POST", "SIM"_kind, "", +%response.Status, "SC_Data.TDASimRequest", "", "")
+    Do ..LogRequest("POST", kind, "", +%response.Status, "SC_Data.TDAOperationalRequest", "", "")
     Quit $$$OK
 }
 
-ClassMethod SIMPython(kind As %String, body As %String) As %String [ Language = python ]
+ClassMethod OperationalRequestPython(kind As %String, body As %String) As %String [ Language = python ]
 {
     import importlib.util
     spec = importlib.util.spec_from_file_location('tda_demo', '/opt/tda-python/TDA-DemoData.py')
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    return module.receive_sim(kind, body)
+    return module.receive_operational_request(kind, body)
 }
 
 ClassMethod Importation() As %Status

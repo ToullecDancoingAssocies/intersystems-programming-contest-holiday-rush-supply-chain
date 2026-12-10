@@ -8,7 +8,7 @@ import iris
 PRODUCTS = (('PART-FIR', 100, 2), ('PART-LIGHTS', 200, 4), ('PART-DECOR', 300, 6))
 
 
-def receive_sim(kind, body):
+def receive_operational_request(kind, body):
     try:
         data = json.loads(body)
         if not isinstance(data, dict):
@@ -24,18 +24,18 @@ def receive_sim(kind, body):
             if not isinstance(data.get('productId'), str) or not data['productId'].strip():
                 raise ValueError('productId is required')
         else:
-            raise ValueError('Unknown simulation request type')
+            raise ValueError('Unknown request type')
         payload = json.dumps(data, ensure_ascii=False, separators=(',', ':'), sort_keys=True)
         if len(payload) > 4000:
             raise ValueError('Payload exceeds 4000 characters')
     except (ValueError, TypeError, json.JSONDecodeError) as exc:
         return json.dumps({'http_status': 400, 'error': str(exc)})
-    existing = list(iris.sql.prepare('SELECT RequestType, Payload FROM SC_Data.TDASimRequest WHERE ID=?').execute(request_id))
+    existing = list(iris.sql.prepare('SELECT RequestType, Payload FROM SC_Data.TDAOperationalRequest WHERE ID=?').execute(request_id))
     if existing:
         if existing[0][0] == kind and existing[0][1] == payload:
             return json.dumps({'http_status': 200, 'requestId': request_id, 'status': 'RECORDED', 'duplicate': True})
         return json.dumps({'http_status': 409, 'error': 'requestId already used for a different request'})
-    iris.sql.prepare('INSERT INTO SC_Data.TDASimRequest (ID, RequestType, RequestedAt, Payload, Status) VALUES (?, ?, CURRENT_TIMESTAMP, ?, ?)').execute(request_id, kind, payload, 'RECORDED')
+    iris.sql.prepare('INSERT INTO SC_Data.TDAOperationalRequest (ID, RequestType, RequestedAt, Payload, Status) VALUES (?, ?, CURRENT_TIMESTAMP, ?, ?)').execute(request_id, kind, payload, 'RECORDED')
     return json.dumps({'http_status': 201, 'requestId': request_id, 'status': 'RECORDED', 'duplicate': False})
 
 
@@ -112,11 +112,11 @@ def verify_reference():
     return 'TDA_DEMO_REFERENCE_VERIFIED'
 
 
-def verify_sim(request_id, kind):
-    rows = list(iris.sql.prepare('SELECT RequestType, Status FROM SC_Data.TDASimRequest WHERE ID=?').execute(request_id))
+def verify_operational_request(request_id, kind):
+    rows = list(iris.sql.prepare('SELECT RequestType, Status FROM SC_Data.TDAOperationalRequest WHERE ID=?').execute(request_id))
     if len(rows) != 1 or rows[0][0] != kind or rows[0][1] != 'RECORDED':
         raise ValueError('Simulated request not found or incorrect')
-    return 'TDA_SIM_VERIFIED'
+    return 'TDA_REQUEST_VERIFIED'
 
 
 def verify_insert():

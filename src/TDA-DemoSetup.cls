@@ -32,13 +32,13 @@ ClassMethod VerifyHistory(asOf As %String) As %String [ Language = python ]
     spec.loader.exec_module(module)
     return module.verify_history(asOf)
 }
-ClassMethod VerifySIM(requestID As %String, kind As %String) As %String [ Language = python ]
+ClassMethod VerifyOperationalRequest(requestID As %String, kind As %String) As %String [ Language = python ]
 {
     import importlib.util
     spec = importlib.util.spec_from_file_location('tda_demo', '/opt/tda-python/TDA-DemoData.py')
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    return module.verify_sim(requestID, kind)
+    return module.verify_operational_request(requestID, kind)
 }
 ClassMethod VerifyInsert() As %String [ Language = python ]
 {

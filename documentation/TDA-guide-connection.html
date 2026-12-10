@@ -5,4 +5,15 @@
 <p>Check that the <code>SC</code> namespace exists in IRIS. The demo account used by the tests is <code>TDA</code> / <code>TDA</code>; it must already exist in this instance and have the necessary permissions. Data and accounts stored in <code>external/</code> are not transferred through Git.</p>
 <p>To install the REST classes and configure JWT:</p><pre><code>.\deploiement\TDA-SetupJwt.ps1</code></pre>
 <p>This script does not create the account or grant its permissions. It does not automatically replace an incompatible existing configuration. To use Swagger:</p><pre><code>docker compose --profile swagger up -d swagger</code></pre><p>Open <a href="http://localhost:8085/">Swagger</a> and call <code>/login</code>. Do not share the resulting tokens.</p>
+<h2>Windows: Web Gateway port unavailable</h2>
+<p>By default, Docker publishes the Web Gateway on Windows port <code>54774</code> and forwards it to port <code>80</code> in the Web Gateway container. IRIS runs in a separate container. If Docker reports that the port is unavailable or that access to the socket is forbidden, Windows may have reserved the port even when no process is listening on it. Check the reserved TCP ranges and the listening processes in PowerShell:</p>
+<pre><code>netsh interface ipv4 show excludedportrange protocol=tcp
+netsh interface ipv6 show excludedportrange protocol=tcp
+Get-NetTCPConnection -LocalPort 54774 -ErrorAction SilentlyContinue</code></pre>
+<p>For example, the range <code>54768–54867</code> includes <code>54774</code>. Reserved ranges can differ between machines and change over time. Choose an available port outside the listed ranges. The following example uses <code>54880</code>:</p>
+<pre><code>$env:TDA_WEBGATEWAY_PORT = '54880'
+docker compose --profile swagger up -d sco webgateway swagger</code></pre>
+<p>With this example, open the <a href="http://localhost:54880/csp/sys/UtilHome.csp">IRIS Management Portal</a> at <code>http://localhost:54880/csp/sys/UtilHome.csp</code>. Direct API calls use <code>http://localhost:54880/api/compass/v1</code>. Swagger remains at <a href="http://localhost:8085/">http://localhost:8085/</a> and forwards API requests through the Docker network. If the Web Gateway is stopped, Swagger can fail to start because it cannot resolve <code>webgateway</code>; start both services together as shown above.</p>
+<p>The PowerShell environment variable lasts only for the current session. Set it again in each new session before running Compose; otherwise Compose uses <code>54774</code> again. To run the REST tests against the alternate port in that session, also set:</p>
+<pre><code>$env:TDA_TEST_BASE_URL = 'http://localhost:54880/api/compass/v1'</code></pre>
 <nav aria-label="Navigation"><a href="TDA-guide-index.html">← Previous</a><a href="TDA-guide-index.html">Contents</a><a href="TDA-guide-models.html">Next →</a></nav></body></html>

@@ -1,0 +1,41 @@
+{
+  "game": {
+    "id": "discovery-game-001",
+    "description": "Three customer orders in 15 minutes",
+    "simulatedStart": "current-date-time",
+    "realDurationSeconds": 900,
+    "simulatedHourDurationSeconds": 300
+  },
+  "events": [
+    {
+      "id": "order-001",
+      "type": "customer_order",
+      "sendStep": 1,
+      "customerId": "DAVOUT",
+      "requestedDeliveryStep": 2,
+      "lines": [
+        { "productId": "PROD-XMAS", "quantity": 12 }
+      ]
+    },
+    {
+      "id": "order-002",
+      "type": "customer_order",
+      "sendStep": 1.4,
+      "customerId": "NEY",
+      "requestedDeliveryStep": 2.8,
+      "lines": [
+        { "productId": "PROD-FAITH", "quantity": 10 }
+      ]
+    },
+    {
+      "id": "order-003",
+      "type": "customer_order",
+      "sendStep": 1.5,
+      "customerId": "LANNES",
+      "requestedDeliveryStep": 3,
+      "lines": [
+        { "productId": "PROD-AID", "quantity": 5 }
+      ]
+    }
+  ]
+}

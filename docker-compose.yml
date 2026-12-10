@@ -33,7 +33,7 @@ services:
     depends_on:
       - sco
     ports:
-      - "54774:80"
+      - "${TDA_WEBGATEWAY_PORT:-54774}:80"
     environment:
       ISC_DATA_DIRECTORY: /webgateway-shared/durable
       ISC_CSP_CONF_FILE: /webgateway-shared/CSP.conf

@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Simulation</title><link rel="stylesheet" href="TDA-guide.css"></head>
+<body><header><p>Holiday Rush &middot; Deployment Guide</p><h1>6. Simulation</h1></header>
+<p>The simulation exercises the <a href="TDA-guide-flows.html">warehouse flows</a> through timed events and REST requests. Its current scope is customer orders and the messages needed by warehouse teams and the carrier.</p>
+<h2>System boundary</h2><p>Customer orders, warehouse processing, receipt control, pickup confirmations and stock changes are IRIS business operations. The game clock triggers customer orders, which are created in SCO. The <code>SIM</code> prefix is reserved for simulated actors outside IRIS: a carrier notified by IRIS of a pickup request, and a supplier sending deliveries to Sam. The external carrier and supplier services and their exchanges are not implemented yet.</p>
+<h2>Backend work sequence</h2><ol>
+<li>Identify and agree on the backend structures, business flows and API contracts.</li>
+<li>Extend the engine with external supplier and carrier actors, including scheduled events. Customer orders are business orders created in IRIS.</li>
+<li>Play through a complete game using the backend APIs and real IRIS data, checking that every necessary endpoint exists, is understandable and supports Sam's decisions and the resulting events. Record and fix gaps found during the playthrough.</li>
+<li>Define and test scenarios with progressively larger variations in simulated events. Distributions, limits, parameters and success criteria remain to be designed and validated; the four clock speeds below are already agreed.</li>
+</ol><p>A first timed engine is available. The complete operational playthrough and difficulty scenarios remain to be implemented and validated.</p>
+<section id="game-engine"><h2>Game files and simulation engine</h2>
+<p>The engine loads a complete JSON <code>.game</code> file once at startup and plays its customer orders over time by sending REST requests to the application. This is a timed simulation and a way to exercise real API flows. The engine sends customer orders to IRIS, where they are created in SCO. Pickup confirmations are recorded separately; warehouse and carrier workflows remain to be completed. The full operational order, preparation and delivery workflows remain to be designed and implemented.</p>
+<p>The application is expected to react to orders and communicate with the warehouse and carrier. How the engine will receive those messages and simulate the actors' responses, including whether responses are scheduled or triggered by incoming messages, remains to be decided. A requested delivery time is a customer deadline, not proof that a delivery occurred.</p>
+<h3>Clock and difficulty</h3>
+<p>One step always represents one simulated hour. The configured real duration of that hour controls the speed; fractions of a step are calculated proportionally. At startup <code>current-date-time</code> means the engine takes the current date and time as the simulated start. The simulation clock then advances at the configured speed. The engine schedules orders using the game clock.</p>
+<table><thead><tr><th>Mode</th><th>Real time per simulated hour</th></tr></thead><tbody><tr><td>Easy</td><td>300 seconds</td></tr><tr><td>Medium</td><td>120 seconds</td></tr><tr><td>Hard</td><td>60 seconds</td></tr><tr><td>Hardcore</td><td>30 seconds</td></tr></tbody></table>
+<h3>File fields</h3>
+<ul><li><code>game</code>: game identifier, description, simulated start, real game duration in seconds and real seconds per simulated hour.</li><li><code>events</code>: events to play. Each customer order has an identifier, type, sending step, customer identifier, requested delivery step and product lines with quantities.</li><li><code>sendStep</code> and <code>requestedDeliveryStep</code> are measured from step 0, the game start; they may be fractional. A step is multiplied by <code>simulatedHourDurationSeconds</code> to obtain the real elapsed time.</li></ul>
+<h3>Example: three orders in 15 minutes</h3>
+<p>The example <a href="../games/three-orders.game"><code>games/three-orders.game</code></a> uses easy speed and lasts 900 real seconds. The orders are sent after 5 minutes, 7 minutes and 7 minutes 30 seconds; their requested delivery times are 10, 14 and 15 minutes after the start. The last deadline is exactly at the end of the game; events at the boundary must be processed before closure. Changing the clock speed changes real event times; the separately configured real game duration must be considered when doing so. Customer and product IDs correspond to the repository reference data and must exist in the target instance.</p>
+<pre><code>{
+  &quot;game&quot;: {
+    &quot;id&quot;: &quot;discovery-game-001&quot;,
+    &quot;description&quot;: &quot;Three customer orders in 15 minutes&quot;,
+    &quot;simulatedStart&quot;: &quot;current-date-time&quot;,
+    &quot;realDurationSeconds&quot;: 900,
+    &quot;simulatedHourDurationSeconds&quot;: 300
+  },
+  &quot;events&quot;: [
+    {
+      &quot;id&quot;: &quot;order-001&quot;,
+      &quot;type&quot;: &quot;customer_order&quot;,
+      &quot;sendStep&quot;: 1,
+      &quot;customerId&quot;: &quot;DAVOUT&quot;,
+      &quot;requestedDeliveryStep&quot;: 2,
+      &quot;lines&quot;: [
+        { &quot;productId&quot;: &quot;PROD-XMAS&quot;, &quot;quantity&quot;: 12 }
+      ]
+    },
+    {
+      &quot;id&quot;: &quot;order-002&quot;,
+      &quot;type&quot;: &quot;customer_order&quot;,
+      &quot;sendStep&quot;: 1.4,
+      &quot;customerId&quot;: &quot;NEY&quot;,
+      &quot;requestedDeliveryStep&quot;: 2.8,
+      &quot;lines&quot;: [
+        { &quot;productId&quot;: &quot;PROD-FAITH&quot;, &quot;quantity&quot;: 10 }
+      ]
+    },
+    {
+      &quot;id&quot;: &quot;order-003&quot;,
+      &quot;type&quot;: &quot;customer_order&quot;,
+      &quot;sendStep&quot;: 1.5,
+      &quot;customerId&quot;: &quot;LANNES&quot;,
+      &quot;requestedDeliveryStep&quot;: 3,
+      &quot;lines&quot;: [
+        { &quot;productId&quot;: &quot;PROD-AID&quot;, &quot;quantity&quot;: 5 }
+      ]
+    }
+  ]
+}</code></pre></section>
+<h2>Run a game and confirm pickups</h2>
+<p>Start IRIS and the Web Gateway, create the model tables with <code>python tests/TDA-TestCreateModels.py</code>, and compile the REST class using <code>.\deploiement\TDA-SetupJwt.ps1</code>. These setup commands alter the IRIS instance. In PowerShell, run:</p>
+<pre><code>$env:TDA_TEST_BASE_URL = 'http://localhost:54880/api/compass/v1'
+python src/TDA-SimulationEngine.py games/three-orders.game</code></pre>
+<p>Enter the IRIS account password when prompted. The default account is TDA; set <code>TDA_TEST_USER</code> to use another account. The port shown is an example; use the configured Web Gateway port. The engine prints the run ID and each order ID. In Swagger, authenticate with <code>/login</code>, then call <code>POST /api/compass/v1/game-runs/{runId}/orders/{orderId}/pickup</code> when the entire order is actually picked up. List orders with <code>GET /api/compass/v1/game-runs/{runId}/orders</code>.</p>
+<p>Customer orders and lines are created in SC_Data.SalesOrder and SC_Data.SalesOrderLine; the TDA game table links each order to its game and records the pickup confirmation for scoring. Customers and products must already exist in IRIS. The order uses the customer delivery location, or its primary location when no delivery location is specified; lines use Each as their unit. It does not reserve or decrement inventory. Confirm only an actual complete pickup. Automatic preparation, carrier pickup and stock exit remain to be implemented.</p>
+<h2>Score</h2><p>Steps are measured from the beginning of the game. A confirmed complete pickup strictly before <code>requestedDeliveryStep</code> earns 3 points; a pickup from that step through twice that step inclusive earns 1 point; later or unconfirmed pickups earn 0. At game end, the engine prints earned points out of three times the number of orders. Pickups after the game ends cannot be recorded. A numerical victory threshold has not been specified.</p>
+<nav aria-label="Navigation"><a href="TDA-guide-flows.html">&larr; Previous</a><a href="TDA-guide-index.html">Contents</a><a href="TDA-guide-limitations.html">Next &rarr;</a></nav></body></html>

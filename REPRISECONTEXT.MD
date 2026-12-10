@@ -1,5 +1,39 @@
 # Contexte de reprise — 2 décembre 2026
 
+## Mise a jour - 10 decembre 2026 : suppression du modele obsolete
+
+- Le projet est en cours de construction : ne pas migrer les anciennes demandes. `TDASimRequest` est retiree du modele courant. `TDAOperationalRequest` est definie dans `models/TDA-simulation-tables.sql` et creee par `tests/TDA-TestCreateModels.py`. L'ancienne table presente dans l'instance n'a pas ete supprimee.
+- Le script de migration a ete retire du depot et du test de creation des modeles. Une copie avait deja ete faite dans l'instance avant cette decision ; elle n'est pas annulee automatiquement.
+
+## Mise a jour - 10 decembre 2026 : frontiere IRIS et acteurs exterieurs
+
+- Les commandes clients et les operations de Sam et de l'entrepot sont des operations metier IRIS. `SIM` est reserve aux acteurs situes a l'exterieur d'IRIS : le livreur recevant une demande d'enlevement et les fournisseurs envoyant leurs marchandises a Sam. Les services externes et leurs reactions ne sont pas encore implementes.
+- Les anciennes routes internes `/SIMPickupRequests` et `/SIMStockoutAlerts` ont ete remplacees par `/pickup-requests` et `/stockout-alerts`. Elles enregistrent des demandes dans `SC_Data.TDAOperationalRequest` sans envoyer de message au livreur ni detecter de rupture. La table historique `TDASimRequest` etait presente dans l'instance ; une copie a ete effectuee avant la decision de ne pas migrer. Le script de migration a ete retire.
+- La classe REST a ete recompilee et `tests/TDA-TestOperationalRequestsRest.py` a verifie les routes, les doublons et la persistance dans IRIS. Les anciens noms de routes ne sont plus exposes.
+
+## Mise a jour - 10 decembre 2026 : clarification du perimetre SIM
+
+- Les commandes clients sont des commandes metier dans IRIS, pas des commandes simulees. `SIM` est reserve aux tiers externes simules recevant des flux depuis IRIS. Le moteur declenche les commandes mais leur traitement dans IRIS est reel.
+- `POST /game-runs/{runId}/orders` cree desormais une commande et ses lignes dans `SC_Data.SalesOrder` et `SC_Data.SalesOrderLine`, ainsi que le lien de partie, dans une meme transaction. Clients et produits doivent exister ; la localisation de livraison ou, a defaut, la localisation principale du client est utilisee, et l'unite des lignes est `Each`. Une commande test DAVOUT / PROD-XMAS a ete verifiee en SQL. Le premier fichier utilise des identifiants du referentiel du depot.
+- La confirmation d'enlevement existe pour le score, mais n'effectue pas encore la sortie operationnelle de stock : les workflows de preparation, transport et sortie restent a construire. Les anciennes commandes enregistrees seulement dans TDAGameOrder avant cette correction sont des donnees de test, pas des commandes SCO.
+
+## Mise a jour - 10 decembre 2026 : premier moteur de jeu
+
+- `src/TDA-SimulationEngine.py` lit un fichier `.game`, declenche les commandes par REST selon l'horloge et affiche le score en fin de partie. Les pas sont comptes depuis le debut ; avant l'echeance : 3 points, de l'echeance jusqu'au double inclus : 1, ensuite ou sans confirmation : 0. Une confirmation apres la fin est refusee. Aucun seuil de victoire n'a ete fixe.
+- Les routes JWT `POST /game-runs`, `POST` et `GET /game-runs/{runId}/orders`, et `POST /game-runs/{runId}/orders/{orderId}/pickup` utilisent les tables `SC_Data.TDAGameRun` et `SC_Data.TDAGameOrder`. Elles enregistrent des commandes de jeu et une confirmation operateur : elles ne creent pas de commande SCO et ne modifient pas le stock. Les identifiants du premier fichier restent illustratifs.
+- La classe REST a ete compilee et les deux tables creees dans l'instance actuelle. Une partie courte avec confirmation et score 3/3 a ete executee par REST ; la partie exemple complete de 15 minutes et les workflows operationnels restent a verifier.
+
+## Mise à jour — 10 décembre 2026 : première partie et moteur de simulation
+
+- L'utilisateur souhaite progresser sur les contrats des flux en préparant le moteur de simulation. Dans un premier temps, son périmètre est limité aux commandes clients et aux messages REST nécessaires aux équipes de l'entrepôt et au livreur. Les contrats et les réactions de ces acteurs restent à définir ; ne pas présenter le parcours comme implémenté.
+- Avant de coder le moteur, définir le fichier qui porte une partie. Le moteur prévu lit ce fichier en une seule fois au démarrage, puis joue les appels REST selon le temps indiqué. Il pourra servir à tester les flux réels, mais c'est aussi un moteur cadencé dans le temps. La manière dont les réponses des équipes et du livreur sont déclenchées reste à discuter.
+- Le format choisi pour le premier exemple est JSON avec l'extension `.game`. Le fichier `games/three-orders.game` contient trois commandes illustratives ; ses propriétés et sa description sont en anglais. Les identifiants client et produit sont des exemples à vérifier dans les référentiels avant une exécution réelle. Le moteur n'est pas encore implémenté.
+- Le pas représente toujours une heure simulée ; sa durée réelle est réglable. Vitesses convenues : facile = 300 secondes réelles par heure simulée, medium = 120, hard = 60, hardcore = 30. Les fractions de pas sont calculées au prorata. Ces vitesses remplacent l'ancienne hypothèse de 90 jours en 30 minutes comme référence de cette première partie ; la durée réelle de la partie est configurée séparément.
+- L'en-tête `game` contient `simulatedStart: "current-date-time"` : le futur moteur doit prendre la date et l'heure courantes au démarrage comme début simulé. Il contient également `realDurationSeconds` et `simulatedHourDurationSeconds`. Les dates d'envoi et de livraison demandée sont des nombres de pas depuis le départ, avec `sendStep` et `requestedDeliveryStep`, et non des dates absolues dans le fichier.
+- La partie exemple dure 900 secondes réelles, en mode facile. Les trois commandes sont envoyées à 5 min, 7 min et 7 min 30 s ; leurs dates de livraison demandées sont respectivement à 10, 14 et 15 min après le départ. La dernière échéance tombe à la fin de la partie : prévoir le traitement des événements à la limite avant clôture. Une date demandée ne confirme pas une livraison effective. Si la vitesse change, les horaires réels changent tandis que la durée de partie reste une valeur indépendante.
+- Le guide anglais `documentation/TDA-guide-flows.html` décrit le moteur prévu, les vitesses, les champs `.game` et l'exemple complet. Le JSON et le calcul des horaires ont été vérifiés. Les anciennes mentions plus bas de trois niveaux de scénarios à écarts-types croissants concernent la variation des événements, encore à concevoir ; les quatre vitesses ci-dessus sont les choix actuels pour l'horloge.
+- Lors de la mise à jour, `documentation/TDA-guide-flows.html` était modifié et le répertoire `games/` non suivi par Git. Vérifier `git status` à la reprise ; aucun commit ni push n'a été effectué dans cette séquence.
+
 ## Mise à jour — 9 décembre 2026 : simulateur et historique
 
 - Ordre de travail demandé : nous sommes dans la phase back-end, d'abord identification des structures, flux et contrats API ; ensuite création du moteur simulant fournisseurs, livreur et clients ; puis l'assistant jouera une partie complète via les API et IRIS pour vérifier que tous les points d'entrée nécessaires existent, sont clairs et permettent de répondre aux demandes ; enfin définir et tester les scénarios facile, difficile et catastrophique, avec des écarts-types de plus en plus élevés. Distributions, bornes, paramètres et critères de réussite restent à définir. Aucun moteur, partie complète ou niveau de difficulté n'est encore validé.
