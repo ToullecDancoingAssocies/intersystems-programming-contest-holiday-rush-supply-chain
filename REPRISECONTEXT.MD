@@ -1,5 +1,12 @@
 # Contexte de reprise — 2 décembre 2026
 
+## Mise à jour — 14 décembre 2026 : paramètres et règles du hangar
+
+- Les décisions détaillées sur les équipes, coûts, enlèvements, absences et humidité sont dans `documentation/TDA-guide-limitations.html`. `models/TDA-warehouse-cost-design.sql` reste une proposition non déployée ; elle ne constitue pas un workflow opérationnel.
+- `SC_Data.TDAWarehouseSetting` a été créée dans l'instance vérifiée. `TDA-WarehouseSetup.cls` initialise les paramètres manquants sans écraser les valeurs existantes ; stockage et risque d'absence restent non calibrés. Les routes JWT `GET /warehouse-settings` et `PUT /warehouse-settings/{key}` ont été compilées et testées par REST, avec contrôle SQL. Elles utilisent le droit général `TDA_API:USE`, sans rôle administrateur distinct. Les valeurs ne sont pas encore figées par partie ni utilisées par un ordonnanceur.
+- `src/TDA-WarehouseRules.py` contient des calculs isolés et testés ; ils ne réservent ni ne modifient de stock et ne sont pas raccordés au moteur, au livreur ou aux commandes. Il reste à implémenter et tester les équipes, plannings, absences, tâches, flux fournisseurs et livreur, lots et coûts, alertes et rentabilité, puis le parcours complet par REST et IRIS.
+- Dans le conteneur vérifié, SCO expose notamment `ProductSupplier.unitPrice`, `ProductInventory.expirationDate` et `storageDate`, ainsi que `SalesShipment.weight` et `shippingCost`. Cela ne valide pas les workflows ni les relations de lots nécessaires à la simulation. La Web Gateway était publiée sur `localhost:54880` lors de ces tests ; vérifier Compose au lieu de supposer ce port sur un autre poste.
+
 ## Mise a jour - 10 decembre 2026 : suppression du modele obsolete
 
 - Le projet est en cours de construction : ne pas migrer les anciennes demandes. `TDASimRequest` est retiree du modele courant. `TDAOperationalRequest` est definie dans `models/TDA-simulation-tables.sql` et creee par `tests/TDA-TestCreateModels.py`. L'ancienne table presente dans l'instance n'a pas ete supprimee.

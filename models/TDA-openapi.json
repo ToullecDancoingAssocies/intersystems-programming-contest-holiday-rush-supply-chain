@@ -3,6 +3,13 @@
   "info": {"title": "Compass API", "version": "1.0.0", "description": "API du POC. Les tokens sont emis par IRIS."},
   "servers": [{"url": "/", "description": "Meme origine que Swagger UI"}],
   "paths": {
+    "/api/compass/v1/warehouse-settings": {
+      "get": {"summary": "Read warehouse scenario settings", "description": "Developer configuration; null indicates a value that has not been calibrated. Settings are not yet snapshotted for game runs.", "security": [{"bearerAuth": []}], "responses": {"200": {"description": "Settings and units"}}}
+    },
+    "/api/compass/v1/warehouse-settings/{key}": {
+      "parameters": [{"name": "key", "in": "path", "required": true, "schema": {"type": "string"}}],
+      "put": {"summary": "Update a warehouse scenario setting", "security": [{"bearerAuth": []}], "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "required": ["value"], "properties": {"value": {"type": "number", "minimum": 0}}}}}}, "responses": {"200": {"description": "Setting updated"}, "400": {"description": "Invalid value"}, "404": {"description": "Unknown setting"}}}
+    },
     "/api/compass/v1/game-runs": {
       "post": {"summary": "Start a timed simulation", "security": [{"bearerAuth": []}], "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "required": ["gameId", "durationSeconds", "hourSeconds"], "properties": {"gameId": {"type": "string"}, "durationSeconds": {"type": "number", "exclusiveMinimum": true, "minimum": 0}, "hourSeconds": {"type": "number", "exclusiveMinimum": true, "minimum": 0}}}}}}, "responses": {"201": {"description": "Run created; returns runId and startedEpoch"}, "400": {"description": "Invalid settings"}}}
     },

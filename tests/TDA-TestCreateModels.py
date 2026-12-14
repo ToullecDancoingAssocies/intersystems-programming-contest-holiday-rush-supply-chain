@@ -13,7 +13,7 @@ spec.loader.exec_module(reference)
 
 MODEL_FILES = ('TDA-create-unit-of-measure.sql', 'TDA-create-humidity-policy.sql',
                'TDA-create-component-substitution.sql', 'TDA-custom-tables.sql',
-               'TDA-simulation-tables.sql')
+               'TDA-simulation-tables.sql', 'TDA-warehouse-settings.sql')
 EXTENSION_TABLES = {'SC_Data.HumidityPolicy', 'SC_Data.HumidityReading',
                     'SC_Data.StockReservation', 'SC_Data.InventoryLoss',
                     'SC_Data.PreparationCapacity', 'SC_Data.ComponentSubstitution',

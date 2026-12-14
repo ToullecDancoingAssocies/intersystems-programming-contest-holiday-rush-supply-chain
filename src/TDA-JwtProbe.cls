@@ -24,7 +24,66 @@ XData UrlMap
   <Route Url="/receipts" Method="GET" Call="ListReceipts"/>
   <Route Url="/receipts/:receiptId" Method="GET" Call="GetReceipt"/>
   <Route Url="/references/:resource" Method="GET" Call="GetReference"/>
+  <Route Url="/warehouse-settings" Method="GET" Call="WarehouseSettingsList"/>
+  <Route Url="/warehouse-settings/:key" Method="PUT" Call="WarehouseSettingsUpdate"/>
 </Routes>
+}
+
+ClassMethod WarehouseSettingsList() As %Status
+{
+    Quit ..WarehouseSettingsRequest("list","")
+}
+
+ClassMethod WarehouseSettingsUpdate(key As %String) As %Status
+{
+    Quit ..WarehouseSettingsRequest("update",key)
+}
+
+ClassMethod WarehouseSettingsRequest(action As %String, key As %String) As %Status [ Private ]
+{
+    Set %response.ContentType="application/json"
+    If '$SYSTEM.Security.Check("TDA_API","USE") {
+        Set %response.Status=403
+        Write {"error":"Access denied"}.%ToJSON()
+        Quit $$$OK
+    }
+    Set body="{}", inputError=0
+    If action="update" {
+        If $ZCONVERT($PIECE(%request.GetCgiEnv("CONTENT_TYPE", ""),";",1),"L")'="application/json" { Set inputError=415 }
+        If %request.Content.Size>4096 { Set inputError=413 }
+        If inputError=0 {
+            Try {
+                Set input=##class(%DynamicObject).%FromJSON(%request.Content)
+                If ('$IsObject(input)) || ('input.%IsA("%DynamicObject")) { Throw ##class(%Exception.General).%New() }
+                Set body=input.%ToJSON()
+            } Catch ex { Set inputError=400 }
+        }
+    }
+    If inputError {
+        Set %response.Status=inputError
+        Write {"error":"Invalid request body"}.%ToJSON()
+        Quit $$$OK
+    }
+    Try {
+        Set output=##class(%DynamicObject).%FromJSON(..WarehouseSettingsPython(action,key,body))
+        Set %response.Status=output.%Get("http_status")
+        Do output.%Remove("http_status")
+        Write output.%ToJSON()
+    } Catch ex {
+        Set %response.Status=500
+        Write {"error":"Warehouse settings operation failed"}.%ToJSON()
+    }
+    Do ..LogRequest(%request.Method,"warehouse-settings",key,+%response.Status,"","","")
+    Quit $$$OK
+}
+
+ClassMethod WarehouseSettingsPython(action As %String, key As %String, body As %String) As %String [ Language = python ]
+{
+    import importlib.util, json
+    spec = importlib.util.spec_from_file_location('tda_warehouse_settings', '/opt/tda-python/TDA-WarehouseSettings.py')
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return json.dumps(module.read() if action == 'list' else module.update(key, body))
 }
 
 ClassMethod GameStart() As %Status

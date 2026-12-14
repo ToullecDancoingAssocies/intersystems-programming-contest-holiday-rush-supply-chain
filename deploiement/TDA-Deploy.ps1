@@ -36,6 +36,8 @@ Write-Host '[5/9] Configure anonymous SEEKDATA'
 Write-Host '[6/9] Create and check extension models'
 & python (Join-Path $root 'tests/TDA-TestCreateModels.py')
 if ($LASTEXITCODE -ne 0) { throw 'Model creation or verification failed.' }
+& python (Join-Path $root 'tests/TDA-TestWarehouseSettingsSetup.py')
+if ($LASTEXITCODE -ne 0) { throw 'Warehouse settings initialization failed.' }
 Write-Host '[7/9] Load reference data'
 & python (Join-Path $root 'tests/TDA-TestReferenceData.py')
 if ($LASTEXITCODE -ne 0) { throw 'Reference data loading failed.' }
