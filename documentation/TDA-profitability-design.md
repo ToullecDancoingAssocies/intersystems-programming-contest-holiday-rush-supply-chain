@@ -46,3 +46,6 @@ Before implementation resolve assortment price allocation, package grouping, mis
 Real IRIS and REST scenarios must reconcile a purchase, partial deliveries, mixed lots with different purchase prices, a lost item, an empty standard and oversized visit, paid idle time and absence, repair, storage across a weekend, a week with no deliveries, missing rates and retry after failure. Verify that source entries equal their allocations plus unallocated amounts and that the same pay, acquisition value, carrier fee and revenue are never counted twice.
 
 Task 1.16 defines the model. Task 20 remains responsible for implementation, task 21 for profitability alerts and task 39 for the existing physical pickup defect. No schema, IRIS data or runtime behavior was changed by this review.
+
+
+Accrued staff pay is now available from `GET /game-runs/{runId}/payroll` using the game's fixed wage and premium, recorded attendance and planned hours. It is not posted to a ledger or allocated to packages; total warehouse profitability remains unfinished.

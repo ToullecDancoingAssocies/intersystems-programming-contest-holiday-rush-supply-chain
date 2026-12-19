@@ -1,6 +1,6 @@
 """Turn due simulated supplier arrivals into SCO shipments waiting for reception."""
 from datetime import datetime, timedelta
-from decimal import Decimal
+from decimal import Decimal, ROUND_UP
 import json
 import time
 import uuid
@@ -54,12 +54,33 @@ def process(run_id):
         event['shipmentId'] = shipment_id
         query('UPDATE SC_Data.TDASimulationEvent SET Status=?,Payload=? WHERE ID=?', 'COMPLETED', json.dumps(event, separators=(',', ':')), event_id)
         waiting_id = uuid.uuid5(uuid.NAMESPACE_URL, 'tda-receiving-wait:' + str(event_id)).hex
-        waiting = json.dumps({'shipmentId': shipment_id, 'orderId': order_id, 'arrivalEventId': event_id}, separators=(',', ':'))
+        references = query("SELECT Payload FROM SC_Data.TDASimulationEvent WHERE ID=? AND RunID=? AND EventType='SUPPLIER_ORDER'", event['supplierEventId'], run_id)
+        reference = json.loads(str(references[0][0])).get('reference', {}) if references else {}
+        unit_weight = reference.get('unitWeightKg')
+        total_weight = None
+        if unit_weight not in (None, '') and len(lines) == 1:
+            unit_weight = Decimal(str(unit_weight))
+            if unit_weight.is_finite() and unit_weight > 0:
+                total_weight = sum((Decimal(str(line[3])) * unit_weight for line in lines), Decimal(0)).quantize(Decimal('0.001'), rounding=ROUND_UP)
+                if total_weight >= Decimal('1000000000000000'):
+                    total_weight = None
+        waiting = json.dumps({'shipmentId': shipment_id, 'orderId': order_id, 'arrivalEventId': event_id,
+                              'workStatus': 'WAITING' if total_weight is not None else 'NEEDS_WEIGHT'}, separators=(',', ':'))
         query('INSERT INTO SC_Data.TDASimulationEvent (ID,RunID,EventType,ScheduledAt,Status,Payload) VALUES (?,?,?,CAST(? AS TIMESTAMP),?,?)',
               waiting_id, run_id, 'RECEIVING_WAIT', str(arrival), 'PENDING', waiting)
+        task_id = None
+        if total_weight is not None:
+            task_id = uuid.uuid5(uuid.NAMESPACE_URL, 'tda-auto-receiving-task:' + waiting_id).hex
+            # The worker may start no earlier than processing time, even if the actor
+            # was polled after the scheduled arrival.
+            created_at = simulated_now.strftime('%Y-%m-%d %H:%M:%S.%f')
+            query('INSERT INTO SC_Data.TDAWarehouseTask (ID,RunID,RequestID,TaskType,SourceID,WeightKg,CompletedKg,ProgressFine,Status,CreatedAt) VALUES (?,?,?,?,?,?,0,0,?,CAST(? AS TIMESTAMP))',
+                  task_id, run_id, 'auto-' + waiting_id, 'RECEIVING', waiting_id, str(total_weight), 'WAITING', created_at)
+        else:
+            query('INSERT INTO SC_Data.TDAAlert (ID,AlertType,ProductID,Message,CreatedAt) VALUES (?,?,NULL,?,CURRENT_TIMESTAMP)', uuid.uuid4().hex, 'RECEIVING_WEIGHT_MISSING', 'Supplier shipment ' + shipment_id + ' arrived but its receiving work needs a valid snapshotted weight.')
         iris.sql.exec('COMMIT')
         return {'http_status': 200, 'processed': 1, 'orderId': order_id, 'shipmentId': shipment_id,
-                'arrivedAt': str(arrival), 'waitingEventId': waiting_id, 'stockChanged': False}
+                'arrivedAt': str(arrival), 'waitingEventId': waiting_id, 'workTaskId': task_id, 'stockChanged': False}
     except Exception:
         iris.sql.exec('ROLLBACK')
         raise

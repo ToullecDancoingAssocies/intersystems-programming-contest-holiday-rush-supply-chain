@@ -229,3 +229,10 @@ Les routes JWT natives et les requêtes refusées avant le dispatch applicatif n
 passent pas par ce journal. Les journaux détaillés d'import existants restent
 distincts et peuvent contenir des valeurs de lignes.
 
+
+
+## IRIS production integration
+
+The active SC demonstrator routes `POST /api/compass/v1/importation` through `TDA.ImportService` and the queued `TDA.ImportOperation`, which invokes the existing Python importer. Authentication, the 5 MiB limit, transactional import and file archive/error behavior remain in effect. The installer `deploiement/TDA-ConfigureImportProduction.ps1` compiles the components, checks that the expected SCO production is active and has no unrelated pending updates, adds the components, updates it without forcing job termination, checks the service and enables routing. Replaying it succeeded locally. Run this installer on a new deployment; before activation the route uses the legacy direct Python path. Once production mode is enabled, an unavailable service returns 503 rather than silently switching paths.
+
+`tests/TDA-TestImportProductionRest.py` imported a uniquely named fictional carrier through REST, verified a new `Ens.MessageHeader` for the operation and checked the SCO carrier row. It leaves the test carrier and production messages in the local database. `tests/TDA-TestImportProduction.py` and `tests/TDA-TestImportInstaller.py` use an isolated USER production and never stop the active SCO production. Production message retention includes the import payload; configure retention and access controls appropriately for the deployment. Unknown outcome after a timeout still requires checking the production message and import result before retrying.

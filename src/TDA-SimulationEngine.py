@@ -66,36 +66,73 @@ def game_schedule(game, simulated_start):
                     if step * speed <= duration:
                         yield step, 1, 'attendance', {'workDate': day.isoformat(), 'team': team}
             day += timedelta(days=1)
-    events = ((event['sendStep'], 2, 'event', event)
+    def carrier_checks():
+        day = simulated_start.date()
+        end = simulated_start + timedelta(hours=duration / speed)
+        while day <= end.date():
+            at = datetime.combine(day, datetime_time(14))
+            if day.weekday() < 5 and simulated_start <= at <= end:
+                yield (at - simulated_start).total_seconds() / 3600, 2, 'carrier-warning', day.isoformat()
+            day += timedelta(days=1)
+    events = ((event['sendStep'], 3, 'event', event)
               for event in sorted(game['events'], key=lambda item: item['sendStep']))
-    for step, _, kind, payload in heapq.merge(expirations(), shifts(), events, key=lambda item: (item[0], item[1])):
+    for step, _, kind, payload in heapq.merge(expirations(), shifts(), carrier_checks(), events, key=lambda item: (item[0], item[1])):
         yield step, kind, payload
 
 
 def wait_with_supplier_dispatch(target, base, run_id, token):
-    """Poll due supplier orders while waiting for the next local game event."""
-    last_error = None
+    """Poll due external events while waiting for the next local game event."""
+    last_errors = {}
+    operations = (
+        ('supplier arrival', f'/game-runs/{run_id}/supplier-orders/process-arrivals'),
+        ('carrier arrival', f'/game-runs/{run_id}/carrier-requests/process-arrivals'),
+        ('supplier dispatch', f'/game-runs/{run_id}/supplier-orders/dispatch-due'),
+        ('carrier dispatch', f'/game-runs/{run_id}/carrier-requests/dispatch-due'),
+        ('warehouse work', f'/game-runs/{run_id}/warehouse-tasks/tick'),
+        ('environment inspection', f'/game-runs/{run_id}/environment-inspections/process'),
+        ('receiving', f'/game-runs/{run_id}/receiving/process'),
+        ('preparation', f'/game-runs/{run_id}/preparations/process'),
+        ('automatic carrier', f'/game-runs/{run_id}/carrier-requests/automatic'),
+        ('carrier handover', f'/game-runs/{run_id}/carrier-requests/process-handovers'),
+    )
     while True:
         remaining = target - time.monotonic()
         if remaining <= 0:
             return
-        try:
-            arrival = request(base, 'POST', f'/game-runs/{run_id}/supplier-orders/process-arrivals', {}, token)
-            if arrival.get('processed'):
-                print(f"Supplier shipment {arrival['shipmentId']} arrived; waiting for reception", flush=True)
-                last_error = None
-                continue
-            result = request(base, 'POST', f'/game-runs/{run_id}/supplier-orders/dispatch-due', {}, token)
-            if result.get('processed'):
-                print(f"Supplier order {result['orderId']} sent; expected arrival {result['arrivalAt']}", flush=True)
-                last_error = None
-                continue
-            last_error = None
-        except RuntimeError as exc:
-            message = str(exc)
-            if message != last_error:
-                print('Supplier dispatch pending: ' + message, file=sys.stderr, flush=True)
-                last_error = message
+        processed = False
+        for operation, path in operations:
+            try:
+                result = request(base, 'POST', path, {}, token)
+                last_errors.pop(operation, None)
+                if operation == 'warehouse work' and result.get('completedTasks'):
+                    print('Warehouse work completed: ' + ', '.join(result['completedTasks']), flush=True)
+                if result.get('processed'):
+                    if operation == 'supplier arrival':
+                        print(f"Supplier shipment {result['shipmentId']} arrived; waiting for reception", flush=True)
+                    elif operation == 'carrier arrival':
+                        print(f"Carrier visit {result['visitEventId']} arrived; handover pending", flush=True)
+                    elif operation == 'supplier dispatch':
+                        print(f"Supplier order {result['orderId']} sent; expected arrival {result['arrivalAt']}", flush=True)
+                    elif operation == 'carrier dispatch':
+                        print(f"Carrier request {result['eventId']} sent; expected arrival {result['arrivalAt']}", flush=True)
+                    elif operation == 'environment inspection':
+                        print(f"Environmental inspection {result['eventId']}: {result['stage']}", flush=True)
+                    elif operation == 'receiving':
+                        print(f"Receiving {result['eventId']}: {result['stage']}", flush=True)
+                    elif operation == 'preparation':
+                        print(f"Package {result['packageId']}: {result['stage']}", flush=True)
+                    elif operation == 'automatic carrier':
+                        print(f"Automatic {result['visitType']} carrier request {result['eventId']} recorded", flush=True)
+                    elif operation == 'carrier handover':
+                        print(f"Carrier visit {result['visitEventId']}: {len(result['collectedPackages'])} packages handed over", flush=True)
+                    processed = True
+            except RuntimeError as exc:
+                message = str(exc)
+                if message != last_errors.get(operation):
+                    print(operation + ' pending: ' + message, file=sys.stderr, flush=True)
+                    last_errors[operation] = message
+        if processed:
+            continue
         remaining = target - time.monotonic()
         if remaining > 0:
             time.sleep(min(1.0, remaining))
@@ -115,10 +152,13 @@ def main():
     # The server records the authoritative start and pickup times; monotonic time schedules requests.
     run = request(base, 'POST', '/game-runs', {'gameId': config['id'], 'durationSeconds': config['realDurationSeconds'], 'hourSeconds': config['simulatedHourDurationSeconds']}, token)
     run_id = run['runId']
+    # Read the stored, millisecond-rounded epoch; it is the server's clock authority.
+    run = request(base, 'GET', f'/game-runs/{run_id}', token=token)
     start = time.monotonic() - max(0, time.time() - run['startedEpoch'])
     print(f"Game {config['id']} started at {datetime.now().astimezone().isoformat()}, runId={run_id}", flush=True)
     print(f'Confirm pickups using POST /game-runs/{run_id}/orders/{{orderId}}/pickup', flush=True)
-    simulated_start = datetime.fromisoformat(run['simulatedStart'])
+    simulated_start = datetime.fromisoformat(run['simulatedStart']).replace(
+        microsecond=(round(run['startedEpoch'] * 1000) % 1000) * 1000)
     speed = config['simulatedHourDurationSeconds']
     for step, kind, payload in game_schedule(game, simulated_start):
         target = start + step * speed
@@ -130,6 +170,10 @@ def main():
             result = request(base, 'POST', f"/game-runs/{run_id}/attendance/{payload['workDate']}/{payload['team']}", {}, token)
             absent = sum(employee['status'] == 'ABSENT' for employee in result['employees'])
             print(f"Attendance team {payload['team']} on {payload['workDate']}: absent={absent}", flush=True)
+        elif kind == 'carrier-warning':
+            result = request(base, 'POST', f'/game-runs/{run_id}/carrier-requests/daily-warning/{payload}', {}, token)
+            if result['alertCreated']:
+                print(f'No carrier visit planned on {payload}: alert created', flush=True)
         elif payload['type'] == 'environment_reading':
             reading_id = uuid.uuid5(uuid.NAMESPACE_URL, 'tda-game-reading:' + run_id + ':' + payload['id']).hex
             observed = simulated_start + timedelta(hours=payload['sendStep'])

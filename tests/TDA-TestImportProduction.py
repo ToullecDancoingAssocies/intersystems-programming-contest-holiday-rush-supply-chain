@@ -15,6 +15,18 @@ def session(commands):
     return result.stdout
 
 
+def compile_test_classes():
+    files = ('TDA-ImportRequest.cls', 'TDA-ImportResponse.cls', 'TDA-ImportBusinessService.cls',
+             'TDA-ImportOperation.cls', 'TDA-ImportGateway.cls', 'TDA-ImportInstaller.cls',
+             'TDA-ImportTestProduction.cls', 'TDA-ImportEmptyTestProduction.cls')
+    commands = ['SET s=$SYSTEM.OBJ.Load("/opt/tda-python/' + name + '","ck") WRITE "LOAD_' + str(i) + '=",$SYSTEM.Status.IsOK(s)," ",$SYSTEM.Status.GetErrorText(s),!'
+                for i, name in enumerate(files)]
+    result = session(commands)
+    for i, name in enumerate(files):
+        if 'LOAD_' + str(i) + '=1' not in result:
+            raise AssertionError('Could not compile ' + name + ': ' + result)
+
+
 class ImportProductionTests(unittest.TestCase):
     def test_isolated_import(self):
         status = session(['SET s=##class(Ens.Director).GetProductionStatus(.n,.state) WRITE "PROD=",$GET(n),"|",$GET(state),!'])
@@ -23,6 +35,7 @@ class ImportProductionTests(unittest.TestCase):
         tables = session(['SET r=##class(%SQL.Statement).%ExecDirect(,"SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA=\'SC_Data\' AND TABLE_NAME=\'Carrier\'") IF r.%Next() WRITE "TABLES=",r.%GetData(1),!'])
         if 'TABLES=0' not in tables:
             self.skipTest('USER already has SC_Data.Carrier; refusing to alter it')
+        compile_test_classes()
         carrier = 'TDA-PROD-' + uuid.uuid4().hex
         created = False
         try:
@@ -37,6 +50,9 @@ class ImportProductionTests(unittest.TestCase):
                 'DO req.CSV.Write("ID,Name,Type,Status"_$CHAR(10)_"' + carrier + ',Production Test,Common,Active"_$CHAR(10))',
                 'SET s=svc.ProcessInput(req,.resp) WRITE "PROCESS=",$SYSTEM.Status.IsOK(s)," ",$SYSTEM.Status.GetErrorText(s),! IF $ISOBJECT(resp) WRITE "RESPONSE=",resp.ResultJSON,!',
                 'SET r=##class(%SQL.Statement).%ExecDirect(,"SELECT COUNT(*) FROM SC_Data.Carrier WHERE uid=\'' + carrier + '\'") IF r.%Next() WRITE "IMPORTED=",r.%GetData(1),!',
+                'SET stream=##class(%Stream.TmpCharacter).%New() DO stream.Write("ID,Name,Type,Status"_$CHAR(10)_"' + carrier + '-G,Gateway Test,Common,Active"_$CHAR(10))',
+                'WRITE "GATEWAY=",##class(TDA.ImportGateway).Execute("carriers.csv",stream),!',
+                'SET r=##class(%SQL.Statement).%ExecDirect(,"SELECT COUNT(*) FROM SC_Data.Carrier WHERE uid=\'' + carrier + '-G\'") IF r.%Next() WRITE "GATEWAY_IMPORTED=",r.%GetData(1),!',
                 'SET req=##class(TDA.ImportRequest).%New(),req.Filename="unknown.csv",req.CSV=##class(%Stream.GlobalCharacter).%New() DO req.CSV.Write("ID"_$CHAR(10))',
                 'SET s=svc.ProcessInput(req,.resp) WRITE "INVALIDPROCESS=",$SYSTEM.Status.IsOK(s),! IF $ISOBJECT(resp) WRITE "INVALIDRESPONSE=",resp.ResultJSON,!',
             ])
@@ -44,6 +60,8 @@ class ImportProductionTests(unittest.TestCase):
             self.assertIn('PROCESS=1', result, result)
             self.assertIn('"http_status": 200', result, result)
             self.assertIn('IMPORTED=1', result, result)
+            self.assertIn('GATEWAY={"http_status": 200', result, result)
+            self.assertIn('GATEWAY_IMPORTED=1', result, result)
             self.assertIn('INVALIDPROCESS=1', result, result)
             self.assertIn('"http_status": 400', result, result)
         finally:

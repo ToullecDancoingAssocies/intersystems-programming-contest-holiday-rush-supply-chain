@@ -47,7 +47,7 @@ class GameRulesTests(unittest.TestCase):
                 'events': [{'id': 'order', 'type': 'customer_order', 'sendStep': 8.5}]}
         schedule = list(engine.game_schedule(game, datetime(2026, 12, 21, 5, 30)))
         self.assertEqual([(step, kind) for step, kind, _ in schedule],
-                         [(0, 'expiration'), (.5, 'attendance'), (8.5, 'attendance'), (8.5, 'event')])
+                         [(0, 'expiration'), (.5, 'attendance'), (8.5, 'attendance'), (8.5, 'carrier-warning'), (8.5, 'event')])
         self.assertEqual([item[2]['team'] for item in schedule if item[1] == 'attendance'], [1, 2])
 
 

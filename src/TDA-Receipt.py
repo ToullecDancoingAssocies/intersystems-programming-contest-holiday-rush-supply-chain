@@ -1,6 +1,7 @@
 """Capture supplier receipt inspections without making goods available."""
 from decimal import Decimal, InvalidOperation
 import json
+import re
 import uuid
 import iris
 
@@ -14,6 +15,9 @@ def create(body, username):
         data = json.loads(body)
         if not isinstance(data, dict):
             raise ValueError('JSON object required')
+        request_id = data.get('requestId')
+        if request_id is not None and (not isinstance(request_id, str) or not re.fullmatch(r'[A-Za-z0-9_-]{1,64}', request_id)):
+            raise ValueError('invalid requestId')
         supplier = data.get('supplierId')
         shipment = data.get('shipmentId')
         if not isinstance(supplier, str) or not supplier or len(supplier) > 256 or not _exists('Supplier', 'uid', supplier):
@@ -60,9 +64,60 @@ def create(body, username):
             lines.append((product, lot, *(str(q) for q in quantities), unit, condition, reason, shipment_line))
     except (ValueError, TypeError, InvalidOperation) as exc:
         return json.dumps({'http_status': 400, 'error': str(exc)})
-    receipt_id = uuid.uuid4().hex
+    receipt_id = (uuid.uuid5(uuid.NAMESPACE_URL, 'tda-receipt:' + supplier + ':' + request_id).hex
+                  if request_id is not None else uuid.uuid4().hex)
+
+    def replay():
+        stored = json.loads(get(receipt_id))
+        if stored.get('http_status') == 404:
+            return None
+        def canonical(items):
+            return sorted((str(item['productId']), str(item.get('lotNumber') or ''),
+                           *(str(Decimal(str(item[name])).normalize()) for name in ('expected', 'counted', 'accepted', 'rejected')),
+                           str(item['unit']), str(item['condition']), str(item.get('reason') or ''),
+                           str(item.get('shipmentLineId') or '')) for item in items)
+        expected = [dict(productId=line[0], lotNumber=line[1], expected=line[2], counted=line[3], accepted=line[4], rejected=line[5], unit=line[6], condition=line[7], reason=line[8], shipmentLineId=line[9]) for line in lines]
+        if stored['supplierId'] != supplier or (stored.get('shipmentId') or None) != shipment or canonical(stored['lines']) != canonical(expected):
+            return json.dumps({'http_status': 409, 'error': 'requestId already used with different content'})
+        return json.dumps({'http_status': 200, 'receiptId': receipt_id, 'status': stored['status'], 'lineCount': len(lines), 'availableForStock': False, 'duplicate': True})
+
+    if request_id is not None:
+        previous = replay()
+        if previous is not None:
+            return previous
     iris.sql.exec('START TRANSACTION')
     try:
+        # Serialize manual and automated receipts for the same shipment.
+        if shipment is not None:
+            iris.sql.prepare('UPDATE SC_Data.SupplyShipment SET uid=uid WHERE uid=?').execute(shipment)
+            if not list(iris.sql.prepare('SELECT uid FROM SC_Data.SupplyShipment WHERE uid=? AND supplierId=?').execute(shipment, supplier)):
+                iris.sql.exec('ROLLBACK')
+                return json.dumps({'http_status': 409, 'error': 'Shipment changed during receipt'})
+            if list(iris.sql.prepare("SELECT ID FROM SC_Data.TDAGoodsReceipt WHERE ShipmentID=? AND OperatorID='SIM'").execute(shipment)):
+                iris.sql.exec('ROLLBACK')
+                return json.dumps({'http_status': 409, 'error': 'Shipment already has an automatic receipt'})
+        # Lock each SCO shipment line in a stable order before calculating the
+        # already expected quantities; all cooperating receipt writers share it.
+        linked = {}
+        for line in lines:
+            if line[-1] is not None:
+                linked[line[-1]] = linked.get(line[-1], Decimal(0)) + Decimal(line[2])
+        for shipment_line in sorted(linked):
+            iris.sql.prepare('UPDATE SC_Data.SupplyShipmentLine SET uid=uid WHERE uid=?').execute(shipment_line)
+            if request_id is not None:
+                previous = replay()
+                if previous is not None:
+                    iris.sql.exec('COMMIT')
+                    return previous
+            shipped = list(iris.sql.prepare('SELECT quantityShipped FROM SC_Data.SupplyShipmentLine WHERE uid=? AND supplyShipmentId=?').execute(shipment_line, shipment))
+            if not shipped:
+                iris.sql.exec('ROLLBACK')
+                return json.dumps({'http_status': 409, 'error': 'Shipment line changed during receipt'})
+            previous = iris.sql.prepare('SELECT ExpectedQuantity FROM SC_Data.TDAGoodsReceiptLine WHERE ShipmentLineID=?').execute(shipment_line)
+            total = sum((Decimal(str(row[0])) for row in previous), Decimal(0)) + linked[shipment_line]
+            if linked[shipment_line] <= 0 or total > Decimal(str(shipped[0][0])):
+                iris.sql.exec('ROLLBACK')
+                return json.dumps({'http_status': 409, 'error': 'Expected receipt quantities exceed the shipment line or are zero'})
         if shipment is None:
             iris.sql.prepare('INSERT INTO SC_Data.TDAGoodsReceipt (ID, SupplierID, ShipmentID, ReceivedAt, OperatorID, StatusCode) VALUES (?, ?, NULL, CURRENT_TIMESTAMP, ?, ?)').execute(receipt_id, supplier, username, 'PENDING')
         else:
@@ -75,8 +130,12 @@ def create(body, username):
         iris.sql.exec('COMMIT')
     except Exception:
         iris.sql.exec('ROLLBACK')
+        if request_id is not None:
+            previous = replay()
+            if previous is not None:
+                return previous
         raise
-    return json.dumps({'http_status': 201, 'receiptId': receipt_id, 'status': 'PENDING', 'lineCount': len(lines), 'availableForStock': False})
+    return json.dumps({'http_status': 201, 'receiptId': receipt_id, 'status': 'PENDING', 'lineCount': len(lines), 'availableForStock': False, 'duplicate': False})
 
 
 def get(receipt_id):

@@ -23,6 +23,10 @@ class StaffRestTests(unittest.TestCase):
         status, roster = fixture.api.rest_request('GET', '/game-runs/' + run_id + '/employees', token=token)
         self.assertEqual(status, 200, roster)
         self.assertEqual([x['team'] for x in roster['employees']], [1, 1, 2])
+        priorities_path = '/game-runs/' + run_id + '/team-priorities'
+        status, priorities = fixture.api.rest_request('GET', priorities_path, token=token)
+        self.assertEqual(status, 200, priorities)
+        self.assertEqual([item['priority'] for item in priorities['teams']], ['RECEPTION', 'RECEPTION'])
         # Set only this newly created fixture run to a weekday at 07:00 simulated
         # time. Derive the target using the server's simulated local time; the
         # real system clock is not changed.
@@ -32,6 +36,13 @@ class StaffRestTests(unittest.TestCase):
         target = datetime(monday.year, monday.month, monday.day, 7)
         start = now - (target - today).total_seconds() / 59
         fixture.sql_batch(["UPDATE SC_Data.TDAGameRun SET StartedEpoch=" + format(start, '.3f') + " WHERE ID='" + run_id + "'"])
+        status, priority = fixture.api.rest_request('PUT', priorities_path + '/2', {'priority': 'PREPARATION'}, token)
+        self.assertEqual(status, 200, priority)
+        self.assertEqual(fixture.api.rest_request('PUT', priorities_path + '/1', {'priority': 'INVALID'}, token)[0], 400)
+        status, priorities = fixture.api.rest_request('GET', priorities_path, token=token)
+        self.assertEqual(status, 200, priorities)
+        self.assertEqual([item['priority'] for item in priorities['teams']], ['RECEPTION', 'PREPARATION'])
+        self.assertEqual(fixture.sql_count("SELECT COUNT(*) FROM SC_Data.TDATeamPriority WHERE RunID='" + run_id + "' AND TeamCode=2 AND Priority='PREPARATION'"), 1)
         first, second, third = [x['id'] for x in roster['employees']]
         path = '/game-runs/' + run_id + '/employees/' + first + '/shifts/' + monday.isoformat()
         status, shift = fixture.api.rest_request('GET', path, token=token)

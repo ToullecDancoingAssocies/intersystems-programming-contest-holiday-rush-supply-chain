@@ -45,7 +45,7 @@ class CreateModelTests(unittest.TestCase):
                       'TDAPickupRequest', 'TDAPickupRequestLine', 'TDAPickupEvent',
                       'TDADeliveryNote', 'TDADeliveryNoteLine', 'TDAOperationalRequest',
                       'TDASimulationRun', 'TDASimulationEvent', 'TDAForecastDecision',
-                      'TDAForecastLine', 'TDAGameRun', 'TDAGameOrder', 'TDAEmployee', 'TDAEmployeeShift', 'TDAAttendance', 'TDAHistoryWeek', 'TDAHistoryDemand', 'TDAHistoryStock', 'TDAAlert', 'TDAReservationControl', 'TDAInventoryBlock'):
+                      'TDAForecastLine', 'TDAGameRun', 'TDAGameOrder', 'TDAEmployee', 'TDAEmployeeShift', 'TDAAttendance', 'TDATeamPriority', 'TDAWarehouseTask', 'TDATaskWork', 'TDAHistoryWeek', 'TDAHistoryDemand', 'TDAHistoryStock', 'TDAAlert', 'TDAReservationControl', 'TDAInventoryBlock'):
             statements.append((table, 'SELECT ID FROM SC_Data.' + table + ' WHERE 1=0' if table not in
                                ('TDAReceiptStatus', 'TDAItemCondition', 'TDAReceiptReason') else
                                'SELECT Code, Label FROM SC_Data.' + table + ' WHERE 1=0'))
@@ -64,7 +64,16 @@ class CreateModelTests(unittest.TestCase):
             'TDAEmployee': 'RunID, Name, TeamCode, TeamPosition',
             'TDAEmployeeShift': 'RunID, EmployeeID, WorkDate, PlannedHours, InstructedAt',
             'TDAAttendance': 'RunID, EmployeeID, WorkDate, Status, AbsentUntil, Probability, Draw, OvertimeHistory, StartedAt, DecidedAt',
+            'TDATeamPriority': 'RunID, TeamCode, Priority, EffectiveAt, UpdatedBy',
+            'TDAWarehouseTask': 'RunID, RequestID, TaskType, SourceID, WeightKg, CompletedKg, Status, CreatedAt, CompletedAt',
+            'TDATaskWork': 'RunID, TaskID, EmployeeID, WorkDate, StartedAt, EndedAt, CompletedKg',
         }
+        statements.append(('TDAOrderPackage', 'SELECT ID,RunID,OrderID,Status,WeightKg,CreatedAt,ReadyAt,PickedUpAt,ShipmentID FROM SC_Data.TDAOrderPackage WHERE 1=0'))
+        statements.append(('TDAOrderPackageItem', 'SELECT ID,PackageID,SalesOrderLineID,InventoryID,ProductID,Quantity,UnitWeightKg,UnitPrice,Currency FROM SC_Data.TDAOrderPackageItem WHERE 1=0'))
+        statements.append(('TDAStorageSegment', 'SELECT ID,RunID,InventoryID,Quantity,UnitWeightKg,RateUSDPerKgHour,StartedAt,EndedAt,EndReason,TargetID FROM SC_Data.TDAStorageSegment WHERE 1=0'))
+        statements.append(('TDAProductSalePrice', 'SELECT ProductID,UnitPrice,Currency,Source FROM SC_Data.TDAProductSalePrice WHERE 1=0'))
+        statements.append(('TDAProductSupplierWeight', 'SELECT ProductSupplierID, UnitWeightKg, Source FROM SC_Data.TDAProductSupplierWeight WHERE 1=0'))
+        statements.append(('TDAInventoryProvenance', 'SELECT InventoryID, ProductSupplierID, UnitWeightKg, UnitPrice, Currency, Source FROM SC_Data.TDAInventoryProvenance WHERE 1=0'))
         for table, columns in required_columns.items():
             statements.append((table, 'SELECT ' + columns + ' FROM SC_Data.' + table + ' WHERE 1=0'))
 
@@ -91,6 +100,30 @@ class CreateModelTests(unittest.TestCase):
                 'IF r.%SQLCODE<0 { SET failed=1 WRITE "MODEL_CONSTRAINT_ERROR ' + constraint + ' ",r.%SQLCODE," ",r.%Message,! } } } '
                 'ELSE { SET failed=1 WRITE "MODEL_CONSTRAINT_CHECK_EMPTY ' + constraint + '",! } } } '
                 'CATCH ex { SET failed=1 WRITE "MODEL_CONSTRAINT_EXCEPTION ' + constraint + ' ",ex.DisplayString(),! } }')
+        check = ("SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA='SC_Data' "
+                 "AND TABLE_NAME='TDAInventoryProvenance' AND COLUMN_NAME='SourceInventoryID'")
+        ddl = 'ALTER TABLE SC_Data.TDAInventoryProvenance ADD SourceInventoryID VARCHAR(256)'
+        commands.append(
+            'IF \'failed { SET c=##class(%SQL.Statement).%ExecDirect(,"' + check + '") '
+            'IF c.%SQLCODE<0 { SET failed=1 WRITE "PROVENANCE_CHECK_ERROR ",c.%Message,! } '
+            'ELSE { IF c.%Next(),c.%GetData(1)=0 { SET r=##class(%SQL.Statement).%ExecDirect(,"' + ddl + '") '
+            'IF r.%SQLCODE<0 { SET failed=1 WRITE "PROVENANCE_ALTER_ERROR ",r.%Message,! } } } }')
+        for column, definition in (('SalesOrderLineID', 'VARCHAR(256)'), ('SoldQuantity', 'NUMERIC(18,3)')):
+            check = ("SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA='SC_Data' "
+                     "AND TABLE_NAME='TDAOrderPackage' AND COLUMN_NAME='" + column + "'")
+            ddl = 'ALTER TABLE SC_Data.TDAOrderPackage ADD ' + column + ' ' + definition
+            commands.append(
+                'IF \'failed { SET c=##class(%SQL.Statement).%ExecDirect(,"' + check + '") '
+                'IF c.%SQLCODE<0 { SET failed=1 WRITE "PACKAGE_COLUMN_CHECK_ERROR ",c.%Message,! } '
+                'ELSE { IF c.%Next(),c.%GetData(1)=0 { SET r=##class(%SQL.Statement).%ExecDirect(,"' + ddl + '") '
+                'IF r.%SQLCODE<0 { SET failed=1 WRITE "PACKAGE_COLUMN_ERROR ",r.%Message,! } } } }')
+        check = ("SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLE_CONSTRAINTS WHERE TABLE_SCHEMA='SC_Data' "
+                 "AND TABLE_NAME='TDAOrderPackage' AND CONSTRAINT_NAME='TDAOrderPackageOrder'")
+        commands.append(
+            'IF \'failed { SET c=##class(%SQL.Statement).%ExecDirect(,"' + check + '") '
+            'IF c.%SQLCODE<0 { SET failed=1 WRITE "PACKAGE_CONSTRAINT_CHECK_ERROR ",c.%Message,! } '
+            'ELSE { IF c.%Next(),c.%GetData(1)>0 { SET r=##class(%SQL.Statement).%ExecDirect(,"ALTER TABLE SC_Data.TDAOrderPackage DROP CONSTRAINT TDAOrderPackageOrder") '
+            'IF r.%SQLCODE<0 { SET failed=1 WRITE "PACKAGE_CONSTRAINT_ERROR ",r.%Message,! } } } }')
         # Older game runs keep a SQL NULL snapshot; never invent their historical settings.
         check = ("SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA='SC_Data' "
                  "AND TABLE_NAME='TDAGameRun' AND COLUMN_NAME='SettingsSnapshot'")
@@ -114,6 +147,17 @@ class CreateModelTests(unittest.TestCase):
             'ELSE { SET failed=1 WRITE "MODEL_COLUMN_CHECK_EMPTY ShipmentLineID",! } } } '
             'CATCH ex { SET failed=1 WRITE "MODEL_COLUMN_EXCEPTION ShipmentLineID ",ex.DisplayString(),! } }')
         commands.append('IF \'failed { SET r=##class(%SQL.Statement).%ExecDirect(,"SELECT ShipmentLineID FROM SC_Data.TDAGoodsReceiptLine WHERE 1=0") IF r.%SQLCODE<0 { SET failed=1 WRITE "MODEL_COLUMN_VERIFY_ERROR ShipmentLineID ",r.%SQLCODE,! } }')
+        check = ("SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA='SC_Data' "
+                 "AND TABLE_NAME='TDAWarehouseTask' AND COLUMN_NAME='ProgressFine'")
+        ddl = 'ALTER TABLE SC_Data.TDAWarehouseTask ADD ProgressFine NUMERIC(18,9)'
+        commands.append(
+            'IF \'failed { TRY { SET c=##class(%SQL.Statement).%ExecDirect(,"' + check + '") '
+            'IF c.%SQLCODE<0 { SET failed=1 WRITE "MODEL_COLUMN_CHECK_ERROR ProgressFine ",c.%SQLCODE,! } '
+            'ELSE { IF c.%Next() { IF c.%GetData(1)=0 { SET r=##class(%SQL.Statement).%ExecDirect(,"' + ddl + '") '
+            'IF r.%SQLCODE<0 { SET failed=1 WRITE "MODEL_COLUMN_ERROR ProgressFine ",r.%SQLCODE," ",r.%Message,! } } } '
+            'ELSE { SET failed=1 WRITE "MODEL_COLUMN_CHECK_EMPTY ProgressFine",! } } } '
+            'CATCH ex { SET failed=1 WRITE "MODEL_COLUMN_EXCEPTION ProgressFine ",ex.DisplayString(),! } }')
+        commands.append('IF \'failed { SET r=##class(%SQL.Statement).%ExecDirect(,"SELECT ProgressFine FROM SC_Data.TDAWarehouseTask WHERE 1=0") IF r.%SQLCODE<0 { SET failed=1 WRITE "MODEL_COLUMN_VERIFY_ERROR ProgressFine ",r.%SQLCODE,! } }')
         commands.extend(['IF failed { WRITE "TDA_MODELS_FAILED",! } ELSE { WRITE "TDA_MODELS_OK",! }', 'HALT'])
         result = subprocess.run(
             ['docker', 'exec', '-i', os.environ.get('TDA_IRIS_CONTAINER', 'holiday-rush-iris-serveur'),

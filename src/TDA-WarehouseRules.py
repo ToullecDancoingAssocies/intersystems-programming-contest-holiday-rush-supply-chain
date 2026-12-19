@@ -14,6 +14,16 @@ def decimal_value(value, name, minimum=None):
     return result
 
 
+def sample_quantity(quantity):
+    """Two percent of whole received items; a half-item rounds upward."""
+    if isinstance(quantity, bool):
+        raise ValueError('Invalid sample quantity')
+    count = decimal_value(quantity, 'sample quantity', Decimal(0))
+    if count != count.to_integral_value():
+        raise ValueError('Samples require a whole number of items')
+    return int((count * Decimal('0.02')).quantize(Decimal(1), rounding=ROUND_HALF_UP))
+
+
 def working_day(day):
     return day.weekday() < 5
 

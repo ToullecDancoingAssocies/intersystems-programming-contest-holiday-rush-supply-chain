@@ -2,7 +2,7 @@
 from decimal import Decimal, InvalidOperation
 
 
-def outstanding_lines(order_lines, shipped_lines):
+def outstanding_lines(order_lines, shipped_lines, include_ids=False):
     """Return undelivered sales lines, including pre-existing SCO orders.
 
     `shipped_lines` must contain only quantities actually handed to the carrier.
@@ -34,5 +34,8 @@ def outstanding_lines(order_lines, shipped_lines):
         if sent > ordered:
             raise ValueError('Delivered quantity exceeds ordered quantity for ' + str(line_id))
         if ordered > sent:
-            result.append({'productId': line['productId'], 'quantity': str(ordered - sent)})
+            item = {'productId': line['productId'], 'quantity': str(ordered - sent)}
+            if include_ids:
+                item['id'] = line_id
+            result.append(item)
     return result

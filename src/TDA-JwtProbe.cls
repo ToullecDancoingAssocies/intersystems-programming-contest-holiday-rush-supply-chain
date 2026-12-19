@@ -11,13 +11,29 @@ XData UrlMap
   <Route Url="/game-runs/:runId" Method="GET" Call="GetGameRun"/>
   <Route Url="/game-runs/:runId/settings" Method="GET" Call="GameSettings"/>
   <Route Url="/game-runs/:runId/employees" Method="GET" Call="GameEmployees"/>
+  <Route Url="/game-runs/:runId/payroll" Method="GET" Call="GamePayroll"/>
   <Route Url="/game-runs/:runId/employees/:employeeId/shifts/:workDate" Method="GET" Call="GetEmployeeShift"/>
   <Route Url="/game-runs/:runId/employees/:employeeId/shifts/:workDate" Method="PUT" Call="PutEmployeeShift"/>
   <Route Url="/game-runs/:runId/attendance/:workDate" Method="GET" Call="GetAttendance"/>
   <Route Url="/game-runs/:runId/attendance/:workDate/:team" Method="POST" Call="ObserveAttendance"/>
+  <Route Url="/game-runs/:runId/team-priorities" Method="GET" Call="GetTeamPriorities"/>
+  <Route Url="/game-runs/:runId/team-priorities/:team" Method="PUT" Call="PutTeamPriority"/>
+  <Route Url="/game-runs/:runId/warehouse-tasks" Method="GET" Call="ListWarehouseTasks"/>
+  <Route Url="/game-runs/:runId/warehouse-tasks" Method="POST" Call="CreateWarehouseTask"/>
+  <Route Url="/game-runs/:runId/warehouse-tasks/tick" Method="POST" Call="AdvanceWarehouseTasks"/>
   <Route Url="/game-runs/:runId/supplier-orders" Method="POST" Call="ScheduleSupplierOrder"/>
   <Route Url="/game-runs/:runId/supplier-orders/dispatch-due" Method="POST" Call="DispatchSupplierOrders"/>
   <Route Url="/game-runs/:runId/supplier-orders/process-arrivals" Method="POST" Call="ProcessSupplierArrivals"/>
+  <Route Url="/game-runs/:runId/receiving/process" Method="POST" Call="ProcessInboundReceiving"/>
+  <Route Url="/game-runs/:runId/environment-inspections/process" Method="POST" Call="ProcessEnvironmentInspection"/>
+  <Route Url="/game-runs/:runId/preparations/process" Method="POST" Call="ProcessPreparation"/>
+  <Route Url="/game-runs/:runId/packages" Method="GET" Call="ListPackages"/>
+  <Route Url="/game-runs/:runId/carrier-requests" Method="POST" Call="ScheduleCarrierRequest"/>
+  <Route Url="/game-runs/:runId/carrier-requests/dispatch-due" Method="POST" Call="DispatchCarrierRequests"/>
+  <Route Url="/game-runs/:runId/carrier-requests/automatic" Method="POST" Call="AutomaticCarrierRequests"/>
+  <Route Url="/game-runs/:runId/carrier-requests/process-arrivals" Method="POST" Call="ProcessCarrierArrivals"/>
+  <Route Url="/game-runs/:runId/carrier-requests/process-handovers" Method="POST" Call="ProcessCarrierHandovers"/>
+  <Route Url="/game-runs/:runId/carrier-requests/daily-warning/:workDate" Method="POST" Call="CarrierDailyWarning"/>
   <Route Url="/game-runs/:runId/orders" Method="POST" Call="GameOrder"/>
   <Route Url="/game-runs/:runId/orders" Method="GET" Call="GameOrders"/>
   <Route Url="/game-runs/:runId/orders/:orderId/pickup" Method="POST" Call="GamePickup"/>
@@ -324,6 +340,36 @@ ClassMethod GameEmployees(runId As %String) As %Status
     Quit ..GameRequest("employees",runId,"")
 }
 
+ClassMethod GamePayroll(runId As %String) As %Status
+{
+    Set %response.ContentType="application/json"
+    If '$SYSTEM.Security.Check("TDA_API","USE") {
+        Set %response.Status=403
+        Write {"error":"Access denied"}.%ToJSON()
+        Quit $$$OK
+    }
+    Try {
+        Set output=##class(%DynamicObject).%FromJSON(..PayrollPython(runId))
+        Set %response.Status=output.%Get("http_status")
+        Do output.%Remove("http_status")
+        Write output.%ToJSON()
+    } Catch ex {
+        Set %response.Status=500
+        Write {"error":"Payroll calculation failed"}.%ToJSON()
+    }
+    Quit $$$OK
+}
+
+ClassMethod PayrollPython(runId As %String) As %String [ Language = python ]
+{
+    import importlib.util
+    import json
+    spec = importlib.util.spec_from_file_location('tda_payroll', '/opt/tda-python/TDA-Payroll.py')
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return json.dumps(module.read(runId))
+}
+
 ClassMethod GetAttendance(runId As %String, workDate As %String) As %Status
 {
     Quit ..Attendance("get",runId,workDate,"")
@@ -362,6 +408,155 @@ ClassMethod AttendancePython(action As %String, runId As %String, workDate As %S
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return json.dumps(module.get(runId, workDate) if action == 'get' else module.process(runId, workDate, team))
+}
+
+ClassMethod GetTeamPriorities(runId As %String) As %Status
+{
+    Quit ..TeamPriority("get",runId,"")
+}
+
+ClassMethod PutTeamPriority(runId As %String, team As %String) As %Status
+{
+    Quit ..TeamPriority("put",runId,team)
+}
+
+ClassMethod TeamPriority(action As %String, runId As %String, team As %String) As %Status [ Private ]
+{
+    Set %response.ContentType="application/json"
+    If '$SYSTEM.Security.Check("TDA_API","USE") {
+        Set %response.Status=403
+        Write {"error":"Access denied"}.%ToJSON()
+        Quit $$$OK
+    }
+    Set body="{}",inputError=0
+    If action="put" {
+        If $ZCONVERT($PIECE(%request.GetCgiEnv("CONTENT_TYPE", ""),";",1),"L")'="application/json" Set inputError=415
+        If %request.Content.Size>4096 Set inputError=413
+        If inputError=0 {
+            Try {
+                Set input=##class(%DynamicObject).%FromJSON(%request.Content)
+                If ('$IsObject(input)) || ('input.%IsA("%DynamicObject")) { Throw ##class(%Exception.General).%New() }
+                Set body=input.%ToJSON()
+            } Catch ex { Set inputError=400 }
+        }
+    }
+    If inputError {
+        Set %response.Status=inputError
+        Write {"error":"Invalid request body"}.%ToJSON()
+        Quit $$$OK
+    }
+    Try {
+        Set output=##class(%DynamicObject).%FromJSON(..TeamPriorityPython(action,runId,team,body,$Username))
+        Set %response.Status=output.%Get("http_status")
+        Do output.%Remove("http_status")
+        Write output.%ToJSON()
+    } Catch ex {
+        Set %response.Status=500
+        Write {"error":"Team priority operation failed"}.%ToJSON()
+    }
+    Quit $$$OK
+}
+
+ClassMethod TeamPriorityPython(action As %String, runId As %String, team As %String, body As %String, user As %String) As %String [ Language = python ]
+{
+    import importlib.util
+    import json
+    spec = importlib.util.spec_from_file_location('tda_team_priority', '/opt/tda-python/TDA-TeamPriority.py')
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return json.dumps(module.handle(action, runId, team, body, user))
+}
+
+ClassMethod ListWarehouseTasks(runId As %String) As %Status
+{
+    Quit ..WarehouseTaskRequest("list",runId)
+}
+
+ClassMethod CreateWarehouseTask(runId As %String) As %Status
+{
+    Quit ..WarehouseTaskRequest("create",runId)
+}
+
+ClassMethod AdvanceWarehouseTasks(runId As %String) As %Status
+{
+    Set %response.ContentType="application/json"
+    If '$SYSTEM.Security.Check("TDA_API","USE") {
+        Set %response.Status=403
+        Write {"error":"Access denied"}.%ToJSON()
+        Quit $$$OK
+    }
+    Try {
+        Set output=##class(%DynamicObject).%FromJSON(..AdvanceWarehouseTasksPython(runId))
+        Set %response.Status=output.%Get("http_status")
+        Do output.%Remove("http_status")
+        Write output.%ToJSON()
+    } Catch ex {
+        Set %response.Status=500
+        Write {"error":"Warehouse task scheduling failed"}.%ToJSON()
+    }
+    Quit $$$OK
+}
+
+ClassMethod AdvanceWarehouseTasksPython(runId As %String) As %String [ Language = python ]
+{
+    import importlib.util
+    import json
+    spec = importlib.util.spec_from_file_location('tda_work_scheduler', '/opt/tda-python/TDA-WorkScheduler.py')
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return json.dumps(module.tick(runId))
+}
+
+ClassMethod WarehouseTaskRequest(action As %String, runId As %String) As %Status [ Private ]
+{
+    Set %response.ContentType="application/json"
+    If '$SYSTEM.Security.Check("TDA_API","USE") {
+        Set %response.Status=403
+        Write {"error":"Access denied"}.%ToJSON()
+        Quit $$$OK
+    }
+    If (action="create") && ('$SYSTEM.Security.Check("TDA_CONFIG","USE")) {
+        Set %response.Status=403
+        Write {"error":"Developer configuration permission required"}.%ToJSON()
+        Quit $$$OK
+    }
+    Set body="{}",inputError=0
+    If action="create" {
+        If $ZCONVERT($PIECE(%request.GetCgiEnv("CONTENT_TYPE", ""),";",1),"L")'="application/json" Set inputError=415
+        If %request.Content.Size>8192 Set inputError=413
+        If inputError=0 {
+            Try {
+                Set input=##class(%DynamicObject).%FromJSON(%request.Content)
+                If ('$IsObject(input)) || ('input.%IsA("%DynamicObject")) { Throw ##class(%Exception.General).%New() }
+                Set body=input.%ToJSON()
+            } Catch ex { Set inputError=400 }
+        }
+    }
+    If inputError {
+        Set %response.Status=inputError
+        Write {"error":"Invalid request body"}.%ToJSON()
+        Quit $$$OK
+    }
+    Try {
+        Set output=##class(%DynamicObject).%FromJSON(..WarehouseTaskPython(action,runId,body))
+        Set %response.Status=output.%Get("http_status")
+        Do output.%Remove("http_status")
+        Write output.%ToJSON()
+    } Catch ex {
+        Set %response.Status=500
+        Write {"error":"Warehouse task operation failed"}.%ToJSON()
+    }
+    Quit $$$OK
+}
+
+ClassMethod WarehouseTaskPython(action As %String, runId As %String, body As %String) As %String [ Language = python ]
+{
+    import importlib.util
+    import json
+    spec = importlib.util.spec_from_file_location('tda_warehouse_tasks', '/opt/tda-python/TDA-WarehouseTasks.py')
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return json.dumps(module.list_tasks(runId) if action == 'list' else module.create(runId, body))
 }
 
 ClassMethod ScheduleSupplierOrder(runId As %String) As %Status
@@ -472,6 +667,233 @@ ClassMethod ProcessSupplierArrivalsPython(runId As %String) As %String [ Languag
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return json.dumps(module.process(runId))
+}
+
+ClassMethod ProcessPreparation(runId As %String) As %Status
+{
+    Quit ..PreparationRequest("process",runId)
+}
+
+ClassMethod ListPackages(runId As %String) As %Status
+{
+    Quit ..PreparationRequest("list",runId)
+}
+
+ClassMethod PreparationRequest(action As %String, runId As %String) As %Status [ Private ]
+{
+    Set %response.ContentType="application/json"
+    If '$SYSTEM.Security.Check("TDA_API","USE") {
+        Set %response.Status=403
+        Write {"error":"Access denied"}.%ToJSON()
+        Quit $$$OK
+    }
+    Try {
+        Set output=##class(%DynamicObject).%FromJSON(..PreparationPython(action,runId))
+        Set %response.Status=output.%Get("http_status")
+        Do output.%Remove("http_status")
+        Write output.%ToJSON()
+    } Catch ex {
+        Set %response.Status=500
+        Write {"error":"Preparation operation failed"}.%ToJSON()
+    }
+    Quit $$$OK
+}
+
+ClassMethod PreparationPython(action As %String, runId As %String) As %String [ Language = python ]
+{
+    import importlib.util
+    import json
+    spec = importlib.util.spec_from_file_location('tda_preparation', '/opt/tda-python/TDA-Preparation.py')
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return json.dumps(module.list_packages(runId) if action == 'list' else module.process(runId))
+}
+
+ClassMethod ProcessEnvironmentInspection(runId As %String) As %Status
+{
+    Set %response.ContentType="application/json"
+    If '$SYSTEM.Security.Check("TDA_API","USE") {
+        Set %response.Status=403
+        Write {"error":"Access denied"}.%ToJSON()
+        Quit $$$OK
+    }
+    Try {
+        Set output=##class(%DynamicObject).%FromJSON(..EnvironmentInspectionPython(runId))
+        Set %response.Status=output.%Get("http_status")
+        Do output.%Remove("http_status")
+        Write output.%ToJSON()
+    } Catch ex {
+        Set %response.Status=500
+        Write {"error":"Environmental inspection failed"}.%ToJSON()
+    }
+    Quit $$$OK
+}
+
+ClassMethod EnvironmentInspectionPython(runId As %String) As %String [ Language = python ]
+{
+    import importlib.util
+    import json
+    spec = importlib.util.spec_from_file_location('tda_environment_inspection', '/opt/tda-python/TDA-EnvironmentInspection.py')
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return json.dumps(module.process(runId))
+}
+
+ClassMethod ProcessInboundReceiving(runId As %String) As %Status
+{
+    Set %response.ContentType="application/json"
+    If '$SYSTEM.Security.Check("TDA_API","USE") {
+        Set %response.Status=403
+        Write {"error":"Access denied"}.%ToJSON()
+        Quit $$$OK
+    }
+    Try {
+        Set output=##class(%DynamicObject).%FromJSON(..InboundReceivingPython(runId))
+        Set %response.Status=output.%Get("http_status")
+        Do output.%Remove("http_status")
+        Write output.%ToJSON()
+    } Catch ex {
+        Set %response.Status=500
+        Write {"error":"Receiving workflow failed"}.%ToJSON()
+    }
+    Quit $$$OK
+}
+
+ClassMethod InboundReceivingPython(runId As %String) As %String [ Language = python ]
+{
+    import importlib.util
+    import json
+    spec = importlib.util.spec_from_file_location('tda_inbound_flow', '/opt/tda-python/TDA-InboundFlow.py')
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return json.dumps(module.process(runId))
+}
+
+ClassMethod ScheduleCarrierRequest(runId As %String) As %Status
+{
+    Quit ..CarrierRequest("schedule",runId)
+}
+
+ClassMethod DispatchCarrierRequests(runId As %String) As %Status
+{
+    Quit ..CarrierRequest("dispatch",runId)
+}
+
+ClassMethod ProcessCarrierArrivals(runId As %String) As %Status
+{
+    Quit ..CarrierRequest("arrive",runId)
+}
+
+ClassMethod AutomaticCarrierRequests(runId As %String) As %Status
+{
+    Set %response.ContentType="application/json"
+    If '$SYSTEM.Security.Check("TDA_API","USE") {
+        Set %response.Status=403
+        Write {"error":"Access denied"}.%ToJSON()
+        Quit $$$OK
+    }
+    Try {
+        Set output=##class(%DynamicObject).%FromJSON(..AutomaticCarrierPython(runId))
+        Set %response.Status=output.%Get("http_status")
+        Do output.%Remove("http_status")
+        Write output.%ToJSON()
+    } Catch ex {
+        Set %response.Status=500
+        Write {"error":"Automatic carrier request failed"}.%ToJSON()
+    }
+    Quit $$$OK
+}
+
+ClassMethod AutomaticCarrierPython(runId As %String) As %String [ Language = python ]
+{
+    import importlib.util
+    import json
+    spec = importlib.util.spec_from_file_location('tda_auto_carrier', '/opt/tda-python/TDA-AutomaticCarriers.py')
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return json.dumps(module.process(runId))
+}
+
+ClassMethod ProcessCarrierHandovers(runId As %String) As %Status
+{
+    Set %response.ContentType="application/json"
+    If '$SYSTEM.Security.Check("TDA_API","USE") {
+        Set %response.Status=403
+        Write {"error":"Access denied"}.%ToJSON()
+        Quit $$$OK
+    }
+    Try {
+        Set output=##class(%DynamicObject).%FromJSON(..CarrierHandoverPython(runId))
+        Set %response.Status=output.%Get("http_status")
+        Do output.%Remove("http_status")
+        Write output.%ToJSON()
+    } Catch ex {
+        Set %response.Status=500
+        Write {"error":"Carrier handover failed"}.%ToJSON()
+    }
+    Quit $$$OK
+}
+
+ClassMethod CarrierHandoverPython(runId As %String) As %String [ Language = python ]
+{
+    import importlib.util
+    import json
+    spec = importlib.util.spec_from_file_location('tda_carrier_handover', '/opt/tda-python/TDA-CarrierHandover.py')
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return json.dumps(module.process(runId))
+}
+
+ClassMethod CarrierDailyWarning(runId As %String, workDate As %String) As %Status
+{
+    Quit ..CarrierRequest("warning",runId,workDate)
+}
+
+ClassMethod CarrierRequest(action As %String, runId As %String, workDate As %String = "") As %Status [ Private ]
+{
+    Set %response.ContentType="application/json"
+    If '$SYSTEM.Security.Check("TDA_API","USE") {
+        Set %response.Status=403
+        Write {"error":"Access denied"}.%ToJSON()
+        Quit $$$OK
+    }
+    Set body="{}",inputError=0
+    If action="schedule" {
+        If $ZCONVERT($PIECE(%request.GetCgiEnv("CONTENT_TYPE", ""),";",1),"L")'="application/json" Set inputError=415
+        If %request.Content.Size>8192 Set inputError=413
+        If inputError=0 {
+            Try {
+                Set input=##class(%DynamicObject).%FromJSON(%request.Content)
+                If ('$IsObject(input)) || ('input.%IsA("%DynamicObject")) { Throw ##class(%Exception.General).%New() }
+                Set body=input.%ToJSON()
+            } Catch ex { Set inputError=400 }
+        }
+    }
+    If inputError {
+        Set %response.Status=inputError
+        Write {"error":"Invalid request body"}.%ToJSON()
+        Quit $$$OK
+    }
+    Try {
+        Set output=##class(%DynamicObject).%FromJSON(..CarrierRequestPython(action,runId,body,workDate))
+        Set %response.Status=output.%Get("http_status")
+        Do output.%Remove("http_status")
+        Write output.%ToJSON()
+    } Catch ex {
+        Set %response.Status=500
+        Write {"error":"Carrier request failed"}.%ToJSON()
+    }
+    Quit $$$OK
+}
+
+ClassMethod CarrierRequestPython(action As %String, runId As %String, body As %String, workDate As %String) As %String [ Language = python ]
+{
+    import importlib.util
+    import json
+    spec = importlib.util.spec_from_file_location('tda_carrier_requests', '/opt/tda-python/TDA-CarrierRequests.py')
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return json.dumps(module.schedule(runId, body) if action == 'schedule' else module.arrive(runId) if action == 'arrive' else module.daily_warning(runId, workDate) if action == 'warning' else module.dispatch(runId))
 }
 
 ClassMethod GetEmployeeShift(runId As %String, employeeId As %String, workDate As %String) As %Status
@@ -1001,7 +1423,12 @@ ClassMethod Importation() As %Status
         Quit $$$OK
     }
     Try {
-        Set output=##class(%DynamicObject).%FromJSON(..ImportPython(filename,csv))
+        If $Get(^TDA.Config("ImportViaProduction"))=1 {
+            Set result=##class(TDA.ImportGateway).Execute(filename,csv)
+        } Else {
+            Set result=..ImportPython(filename,csv)
+        }
+        Set output=##class(%DynamicObject).%FromJSON(result)
         Set %response.Status=output.%Get("http_status")
         Set table=output.%Get("_table"),count=output.%Get("_record_count")
         Set integration=output.%Get("_integration_status")

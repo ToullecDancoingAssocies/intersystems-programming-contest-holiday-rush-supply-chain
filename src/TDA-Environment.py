@@ -1,8 +1,9 @@
 """Indoor readings and independent inventory blocks, using simulated dates."""
-from datetime import date, datetime
-from decimal import Decimal, InvalidOperation
+from datetime import date, datetime, timedelta
+from decimal import Decimal, InvalidOperation, ROUND_UP
 import importlib.util
 import json
+import time
 import uuid
 import iris
 
@@ -73,8 +74,12 @@ def block_id(inventory_id, block_type):
 
 def set_block(inventory_id, product_id, block_type, active, reason, changed_at, reading_id=None):
     key = block_id(inventory_id, block_type)
-    rows = query('SELECT Active FROM SC_Data.TDAInventoryBlock WHERE ID=?', key)
-    was_active = bool(rows and int(rows[0][0]))
+    rows = query('SELECT ID,Active FROM SC_Data.TDAInventoryBlock WHERE InventoryID=? AND BlockType=?', inventory_id, block_type)
+    if len(rows) > 1:
+        raise ValueError('Multiple blocks exist for the same inventory and type')
+    if rows:
+        key = rows[0][0]
+    was_active = bool(rows and int(rows[0][1]))
     if was_active and active and block_type in ('ENVIRONMENT', 'ENV_POLICY'):
         return False
     if not rows:
@@ -149,6 +154,40 @@ def list_readings(area):
     return {'http_status': 200, 'limit': 100, 'readings': [{'id': row[0], 'areaId': row[1], 'observedAt': str(row[2]), 'temperature': str(row[3]), 'humidity': str(row[4]), 'source': row[5]} for row in rows]}
 
 
+def inspect_inventory(inventory, run_id, reading_id, observed, temperature, humidity, clock, task_time):
+    missing, blocked = set(), 0
+    policies = {}
+    for inventory_id, product_id, quantity in inventory:
+        if product_id not in policies:
+            policies[product_id] = query('SELECT TemperatureMin,TemperatureMax,HumidityMin,HumidityMax FROM SC_Data.TDAItemEnvironmentPolicy WHERE ProductID=?', product_id)
+        rows = policies[product_id]
+        if not rows:
+            missing.add(product_id)
+            set_block(inventory_id, product_id, 'ENV_POLICY', True, 'MISSING_POLICY', observed, reading_id)
+            continue
+        if len(rows) != 1:
+            raise ValueError('Multiple product policies require manual reconciliation')
+        set_block(inventory_id, product_id, 'ENV_POLICY', False, 'POLICY_AVAILABLE', observed, reading_id)
+        tmin, tmax, hmin, hmax = (Decimal(str(v)) for v in rows[0])
+        if temperature < tmin or temperature > tmax or humidity < hmin or humidity > hmax:
+            if set_block(inventory_id, product_id, 'ENVIRONMENT', True, 'OUT_OF_RANGE', observed, reading_id):
+                event_id = uuid.uuid5(uuid.NAMESPACE_URL, 'tda-inspection:' + inventory_id + ':' + reading_id).hex
+                provenance = query('SELECT UnitWeightKg FROM SC_Data.TDAInventoryProvenance WHERE InventoryID=?', inventory_id)
+                weight = Decimal(str(provenance[0][0])) if provenance else None
+                payload = json.dumps({'inventoryId': inventory_id, 'productId': product_id, 'readingId': reading_id,
+                                      'quantity': str(quantity), 'unitWeightKg': str(weight) if weight is not None else None}, separators=(',', ':'))
+                query('INSERT INTO SC_Data.TDASimulationEvent (ID,RunID,EventType,ScheduledAt,Status,Payload) VALUES (?,?,?,CAST(? AS TIMESTAMP),?,?)',
+                      event_id, run_id, 'ENVIRONMENT_INSPECTION', observed, 'PENDING', payload)
+                total_weight = (Decimal(str(quantity)) * weight).quantize(Decimal('.001'), rounding=ROUND_UP) if weight is not None and weight.is_finite() and weight > 0 else None
+                if clock and total_weight is not None and 0 < total_weight < Decimal('1000000000000000'):
+                    task_id = uuid.uuid5(uuid.NAMESPACE_URL, 'tda-auto-environment-inspection:' + event_id).hex
+                    query('INSERT INTO SC_Data.TDAWarehouseTask (ID,RunID,RequestID,TaskType,SourceID,WeightKg,CompletedKg,ProgressFine,Status,CreatedAt) VALUES (?,?,?,?,?,?,0,0,?,CAST(? AS TIMESTAMP))', task_id, run_id, 'auto-' + task_id, 'ENV_INSPECTION', event_id, str(total_weight), 'WAITING', task_time.strftime('%Y-%m-%d %H:%M:%S.%f'))
+                else:
+                    alert('ENV_INSPECTION_WEIGHT_MISSING', product_id, 'Environmental inspection ' + event_id + ' requires a valid unit weight and game work clock.')
+                blocked += 1
+    return blocked, sorted(missing)
+
+
 def reading(data):
     reading_id = required_text(data.get('readingId'), 'readingId', 64)
     area = required_text(data.get('areaId'), 'areaId', 32)
@@ -159,8 +198,19 @@ def reading(data):
     humidity = number(data.get('humidity'), 'humidity', Decimal('0'), Decimal('100'))
     if area not in ('A', 'B'):
         raise ValueError('Only storage areas A and B are monitored')
-    if not query('SELECT ID FROM SC_Data.TDAGameRun WHERE ID=?', run_id):
+    runs = query('SELECT StartedEpoch,DurationSeconds,HourSeconds FROM SC_Data.TDAGameRun WHERE ID=?', run_id)
+    if not runs:
         raise ValueError('Unknown game run')
+    start, duration, speed = map(float, runs[0])
+    now = time.time()
+    game_start = datetime.fromtimestamp(start)
+    game_now = game_start + timedelta(hours=min(max(0, now-start), duration)/speed)
+    measured = datetime.fromisoformat(observed)
+    if now < start or measured < game_start.replace(microsecond=0) or measured > game_now:
+        return {'http_status': 409, 'error': 'Reading time is outside the elapsed game period'}
+    clock_id = uuid.uuid5(uuid.NAMESPACE_URL, 'tda-work-clock:' + run_id).hex
+    clock = query("SELECT CAST(ScheduledAt AS VARCHAR(40)) FROM SC_Data.TDASimulationEvent WHERE ID=? AND EventType='WORK_CLOCK'", clock_id)
+    task_time = max(measured, datetime.fromisoformat(str(clock[0][0]))) if clock else measured
     reading_event_id = uuid.uuid5(uuid.NAMESPACE_URL, 'tda-reading:' + reading_id).hex
     existing = query('SELECT AreaID,CAST(ObservedAt AS VARCHAR(32)),Temperature,Humidity,Source FROM SC_Data.TDAEnvironmentReading WHERE ID=?', reading_id)
     if existing:
@@ -182,29 +232,9 @@ def reading(data):
           reading_id, area, observed, str(temperature), str(humidity), source)
     query('INSERT INTO SC_Data.TDASimulationEvent (ID,RunID,EventType,ScheduledAt,Status,Payload) VALUES (?,?,?,CAST(? AS TIMESTAMP),?,?)',
           reading_event_id, run_id, 'ENVIRONMENT_READING', observed, 'COMPLETED', json.dumps({'readingId': reading_id, 'areaId': area}, separators=(',', ':')))
-    inventory = query('SELECT i.uid,i.productId FROM SC_Data.ProductInventory i JOIN SC_Data.TDAStorageCell c ON c.ID=i.locationNumber WHERE c.AreaID=? AND i.quantity>0 ORDER BY i.uid', area)
-    missing, blocked = set(), 0
-    policies = {}
-    for inventory_id, product_id in inventory:
-        if product_id not in policies:
-            policies[product_id] = query('SELECT TemperatureMin,TemperatureMax,HumidityMin,HumidityMax FROM SC_Data.TDAItemEnvironmentPolicy WHERE ProductID=?', product_id)
-        rows = policies[product_id]
-        if not rows:
-            missing.add(product_id)
-            set_block(inventory_id, product_id, 'ENV_POLICY', True, 'MISSING_POLICY', observed, reading_id)
-            continue
-        if len(rows) != 1:
-            raise ValueError('Multiple product policies require manual reconciliation')
-        set_block(inventory_id, product_id, 'ENV_POLICY', False, 'POLICY_AVAILABLE', observed, reading_id)
-        tmin, tmax, hmin, hmax = (Decimal(str(v)) for v in rows[0])
-        if temperature < tmin or temperature > tmax or humidity < hmin or humidity > hmax:
-            if set_block(inventory_id, product_id, 'ENVIRONMENT', True, 'OUT_OF_RANGE', observed, reading_id):
-                event_id = uuid.uuid5(uuid.NAMESPACE_URL, 'tda-inspection:' + inventory_id + ':' + reading_id).hex
-                payload = json.dumps({'inventoryId': inventory_id, 'productId': product_id, 'readingId': reading_id}, separators=(',', ':'))
-                query('INSERT INTO SC_Data.TDASimulationEvent (ID,RunID,EventType,ScheduledAt,Status,Payload) VALUES (?,?,?,CAST(? AS TIMESTAMP),?,?)',
-                      event_id, run_id, 'ENVIRONMENT_INSPECTION', observed, 'PENDING', payload)
-                blocked += 1
-    return {'http_status': 201, 'readingId': reading_id, 'duplicate': False, 'newBlocks': blocked, 'missingPolicies': sorted(missing)}
+    inventory = query('SELECT i.uid,i.productId,i.quantity FROM SC_Data.ProductInventory i JOIN SC_Data.TDAStorageCell c ON c.ID=i.locationNumber WHERE c.AreaID=? AND i.quantity>0 ORDER BY i.uid', area)
+    blocked, missing = inspect_inventory(inventory, run_id, reading_id, observed, temperature, humidity, clock, task_time)
+    return {'http_status': 201, 'readingId': reading_id, 'duplicate': False, 'newBlocks': blocked, 'missingPolicies': missing}
 
 
 def scan_expiration(data):
@@ -262,6 +292,9 @@ def handle(action, identifier, payload, username):
             return json.dumps(list_readings(identifier))
         iris.sql.exec('START TRANSACTION')
         try:
+            if action == 'reading':
+                run_id = required_text(data.get('runId'), 'runId', 64)
+                query('UPDATE SC_Data.TDAGameRun SET GameID=GameID WHERE ID=?', run_id)
             lock()
             reservations = None
             previous_physical = None

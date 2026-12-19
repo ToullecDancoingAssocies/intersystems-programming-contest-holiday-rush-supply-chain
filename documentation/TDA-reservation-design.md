@@ -45,3 +45,6 @@ This is a partial implementation of the target, not a full inventory workflow. O
 Task 1.6 defines this model. Task 8 remains in progress for a complete reservation implementation, and task 17 remains in progress for complete A+B shortage detection. No inventory or alert data was changed for this review.
 
 The [package design](TDA-package-design.md) describes how physical components and lots relate to sold order lines without changing the global reservation rule.
+
+
+New game orders record their physical component requirements per sold sales-order line in `ORDER_COMPONENTS` events. Reservation reconciliation uses those frozen requirements, so subsequent BOM edits do not change a completed sale. For games created with the new `ORDER_COMPONENT_POLICY`, a missing snapshot is an error. Historical SCO and older game orders have no such snapshot and still use the current BOM, so their original requirements cannot be reconstructed with certainty. Tests verified the frozen quantity after a BOM change and the failure/recovery behavior when a snapshot is unavailable. Actual preparation and physical handover remain unfinished.

@@ -4,6 +4,7 @@ Call inside a transaction after acquiring the reservation control row lock.
 """
 from decimal import Decimal
 import importlib.util
+import json
 import uuid
 import iris
 
@@ -37,23 +38,48 @@ def reconcile(previous_physical=None):
     query('UPDATE SC_Data.TDAReservationControl SET Revision=Revision+1 WHERE ID=?', 'GLOBAL')
     # PickupEpoch is currently a scoring confirmation only: no physical goods
     # have left and no SCO shipment was recorded. Do not release that demand.
-    orders = query("SELECT l.uid,l.productId,l.quantity,l.unitOfMeasure FROM SC_Data.SalesOrderLine l JOIN SC_Data.SalesOrder o ON o.uid=l.salesOrderId WHERE UPPER(o.orderStatus) IN ('OPEN','PARTIALSHIP')")
+    orders = query("SELECT l.uid,l.productId,l.quantity,l.unitOfMeasure,o.uid FROM SC_Data.SalesOrderLine l JOIN SC_Data.SalesOrder o ON o.uid=l.salesOrderId WHERE UPPER(o.orderStatus) IN ('OPEN','PARTIALSHIP')")
     if any(str(row[3] or '').upper() != 'EACH' for row in orders):
         raise ValueError('Cannot reconcile non-EACH order units')
     shipments = query("SELECT l.salesOrderLineId,l.quantityShipped FROM SC_Data.SalesShipmentLine l JOIN SC_Data.SalesShipment s ON s.uid=l.salesShipmentId WHERE UPPER(s.status) IN ('SHIPPED','DELIVERED') AND l.salesOrderLineId IS NOT NULL")
     lines = [{'id': row[0], 'productId': row[1], 'quantity': row[2]} for row in orders]
+    order_for_line = {str(row[0]): str(row[4]) for row in orders}
     shipped = [{'salesOrderLineId': row[0], 'quantity': row[1]} for row in shipments]
-    outstanding = _module('tda_reservation_rules', 'TDA-ReservationRules.py').outstanding_lines(lines, shipped)
+    outstanding = _module('tda_reservation_rules', 'TDA-ReservationRules.py').outstanding_lines(lines, shipped, include_ids=True)
     components = _module('tda_order_components', 'TDA-OrderComponents.py')
     cache = {}
     def bom(product):
         if product not in cache:
             cache[product] = query('SELECT itemId,quantity,unitOfMeasure,isAlternate FROM SC_Data.BOM WHERE productId=?', product)
         return cache[product]
-    requirements = components.required_items(outstanding, bom)
-    if any(row['unit'] != 'EACH' for row in requirements):
-        raise ValueError('Cannot reconcile non-EACH BOM units')
-    needed = {row['productId']: Decimal(row['quantity']) for row in requirements}
+    needed = {}
+    for line in outstanding:
+        snapshot_id = uuid.uuid5(uuid.NAMESPACE_URL, 'tda-order-components:' + str(line['id'])).hex
+        frozen = query("SELECT Payload FROM SC_Data.TDASimulationEvent WHERE ID=? AND EventType='ORDER_COMPONENTS' AND Status='SNAPSHOT'", snapshot_id)
+        if frozen:
+            snapshot = json.loads(str(frozen[0][0]))
+            if snapshot.get('lineId') != line['id'] or snapshot.get('orderId') != order_for_line[str(line['id'])]:
+                raise ValueError('Invalid order component snapshot')
+            requirements = snapshot['componentsPerUnit']
+            multiplier = Decimal(line['quantity'])
+        else:
+            game = query('SELECT RunID FROM SC_Data.TDAGameOrder WHERE ID=?', order_for_line[str(line['id'])])
+            if game:
+                policy_id = uuid.uuid5(uuid.NAMESPACE_URL, 'tda-order-component-policy:' + str(game[0][0])).hex
+                if query("SELECT ID FROM SC_Data.TDASimulationEvent WHERE ID=? AND EventType='ORDER_COMPONENT_POLICY' AND Status='ACTIVE'", policy_id):
+                    raise ValueError('A game order is missing its component snapshot')
+            # Legacy SCO orders have no saved BOM; their historical components
+            # cannot be reconstructed, so they continue to use current references.
+            requirements = components.required_items([line], bom)
+            multiplier = Decimal(1)
+        for item in requirements:
+            if item['unit'] != 'EACH':
+                raise ValueError('Cannot reconcile non-EACH BOM units')
+            amount = Decimal(str(item['quantity'])) * multiplier
+            if not amount.is_finite() or amount <= 0:
+                raise ValueError('Invalid order component quantity')
+            product = item['productId']
+            needed[product] = needed.get(product, Decimal(0)) + amount
     stocks = query('SELECT uid,productId,siteLocationId,quantity,quantityReserved,quantityUom,locationNumber,status FROM SC_Data.ProductInventory ORDER BY productId,uid')
     blocked = {row[0] for row in query('SELECT InventoryID FROM SC_Data.TDAInventoryBlock WHERE Active=1')}
     storage_cells = {row[0] for row in query("SELECT ID FROM SC_Data.TDAStorageCell WHERE AreaID IN ('A','B')")}
@@ -87,7 +113,7 @@ def reconcile(previous_physical=None):
                 message = ('Stock shortage for ' + str(product) + ': physical A+B=' + str(physical)
                            + ', sold and undelivered=' + str(wanted) + ', balance=' + str(balance) + '.')
                 query('INSERT INTO SC_Data.TDAAlert (ID,AlertType,ProductID,Message,CreatedAt) VALUES (?,?,?,?,CURRENT_TIMESTAMP)', uuid.uuid4().hex, 'STOCK_SHORTAGE', product, message)
-    return len(requirements)
+    return len(needed)
 
 
 def reconcile_request():

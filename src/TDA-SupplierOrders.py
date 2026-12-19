@@ -49,12 +49,10 @@ def schedule(run_id, body, user):
             raise ValueError('Unknown product or supplier')
         if not query('SELECT Code FROM SC_Data.UnitOfMeasure WHERE Code=?', unit):
             raise ValueError('Unknown unit')
-        associations = query('SELECT leadTime,leadTimeUnit,unitPrice,currency,unitOfMeasure FROM SC_Data.ProductSupplier WHERE productId=? AND supplierId=?', product, supplier)
+        associations = query('SELECT uid,leadTime,leadTimeUnit,unitPrice,currency,unitOfMeasure FROM SC_Data.ProductSupplier WHERE productId=? AND supplierId=?', product, supplier)
         if len(associations) != 1:
             raise ValueError('Expected exactly one product-supplier association')
-        lead, lead_unit, price, currency, association_unit = associations[0]
-        if association_unit and str(association_unit).upper() != unit.upper():
-            raise ValueError('Product-supplier unit does not match the order unit')
+        association_id, lead, lead_unit, price, currency, association_unit = associations[0]
         run = query('SELECT StartedEpoch,DurationSeconds,HourSeconds FROM SC_Data.TDAGameRun WHERE ID=?', run_id)
         if not run:
             return {'http_status': 404, 'error': 'Game run not found'}
@@ -78,13 +76,29 @@ def schedule(run_id, body, user):
             if not start <= now <= start + duration or scheduled > simulated_end or simulated_start + timedelta(hours=(now-start)/speed) > scheduled:
                 iris.sql.exec('ROLLBACK')
                 return {'http_status': 409, 'error': 'Scheduled time has passed'}
+            reference_id = uuid.uuid5(uuid.NAMESPACE_URL, 'tda-run-supplier-reference:' + run_id + ':' + str(association_id)).hex
+            frozen = query("SELECT Payload FROM SC_Data.TDASimulationEvent WHERE ID=? AND RunID=? AND EventType='SUPPLIER_REFERENCE' AND Status='SNAPSHOT'", reference_id, run_id)
+            if not frozen:
+                iris.sql.exec('ROLLBACK')
+                return {'http_status': 409, 'error': 'This game has no frozen supplier reference; start a new game'}
+            reference = json.loads(str(frozen[0][0]))
+            if reference.get('productId') != product or reference.get('supplierId') != supplier:
+                raise ValueError('Frozen product-supplier association does not match')
+            lead, lead_unit = reference.get('leadTime'), reference.get('leadTimeUnit')
+            price, currency = reference.get('unitPrice'), reference.get('currency')
+            association_unit, weight = reference.get('unit'), reference.get('unitWeightKg')
+            if association_unit and str(association_unit).upper() != unit.upper():
+                raise ValueError('Product-supplier unit does not match the order unit')
+            if weight not in (None, '') and (not Decimal(str(weight)).is_finite() or Decimal(str(weight)) <= 0):
+                raise ValueError('Invalid supplier unit weight')
             site = 'LOC-WARE-001'
             if not query('SELECT uid FROM SC_Data.Location WHERE uid=?', site):
                 raise ValueError('Warehouse location is missing')
             payload = json.dumps({'request': request, 'orderId': key, 'createdBy': user,
                                   'reference': {'leadTime': None if lead in (None, '') else str(lead),
                                                 'leadTimeUnit': lead_unit or None, 'unitPrice': None if price in (None, '') else str(price),
-                                                'currency': currency or None}}, ensure_ascii=False, separators=(',', ':'))
+                                                'currency': currency or None, 'associationId': str(association_id),
+                                                'unitWeightKg': None if weight in (None, '') else str(weight)}}, ensure_ascii=False, separators=(',', ':'))
             query('INSERT INTO SC_Data.PurchaseOrder (uid,supplierId,orderStatus,shipToLocationId) VALUES (?,?,?,?)', key, supplier, 'Draft', site)
             query('INSERT INTO SC_Data.PurchaseOrderLine (uid,purchaseOrderId,lineNumber,productId,quantity,unitOfMeasure,status,shipToLocationId) VALUES (?,?,?,?,?,?,?,?)', key + '-1', key, '1', product, str(quantity), unit.upper(), 'Draft', site)
             query('INSERT INTO SC_Data.TDASimulationEvent (ID,RunID,EventType,ScheduledAt,Status,Payload) VALUES (?,?,?,CAST(? AS TIMESTAMP),?,?)', event_id, run_id, 'SUPPLIER_ORDER', scheduled_text, 'PENDING', payload)
@@ -94,6 +108,7 @@ def schedule(run_id, body, user):
             raise
         return {'http_status': 201, 'orderId': key, 'eventId': event_id, 'status': 'PENDING',
                 'scheduledAt': scheduled_text, 'supplierContacted': False, 'duplicate': False,
-                'priceKnown': price not in (None, '') and currency not in (None, '')}
+                'priceKnown': price not in (None, '') and currency not in (None, ''),
+                'weightKnown': weight not in (None, '')}
     except (ValueError, TypeError, InvalidOperation, OverflowError, json.JSONDecodeError) as exc:
         return {'http_status': 400, 'error': str(exc)}

@@ -40,6 +40,9 @@ def next_lot(product_id, as_of, purpose=''):
     blocked = {row[0] for row in iris.sql.exec('SELECT InventoryID FROM SC_Data.TDAInventoryBlock WHERE Active=1')}
     sample_cells = {row[0] for row in iris.sql.exec("SELECT ID FROM SC_Data.TDAStorageCell WHERE AreaID='SAMPLE'")}
     storage_cells = {row[0] for row in iris.sql.exec("SELECT ID FROM SC_Data.TDAStorageCell WHERE AreaID IN ('A','B')")}
+    held = {}
+    for inventory_id, quantity in iris.sql.exec("SELECT i.InventoryID,i.Quantity FROM SC_Data.TDAOrderPackageItem i JOIN SC_Data.TDAOrderPackage p ON p.ID=i.PackageID WHERE p.Status IN ('PREPARING','READY')"):
+        held[inventory_id] = held.get(inventory_id, 0.0) + float(quantity)
     total_reserved = sum(float(row[3] or 0) for row in rows)
     eligible_total = 0
     for row in rows:
@@ -49,10 +52,12 @@ def next_lot(product_id, as_of, purpose=''):
         if cell not in storage_cells:
             continue
         expiry_dt = datetime.fromisoformat(str(expiry))
-        available = float(quantity or 0)
-        if expiry_dt.date() >= cutoff and available > 0:
-            eligible_total += available
-            candidates.append((expiry_dt, str(uid), site, available, unit, lot, storage))
+        physical = float(quantity or 0)
+        available = max(0.0, physical - held.get(uid, 0.0))
+        if expiry_dt.date() >= cutoff and physical > 0:
+            eligible_total += physical
+            if available > 0:
+                candidates.append((expiry_dt, str(uid), site, available, unit, lot, storage))
     unreserved = eligible_total - total_reserved
     if not candidates or (purpose == 'unreserved' and unreserved <= 0):
         return json.dumps({'http_status': 404, 'error': 'No eligible lot found'})

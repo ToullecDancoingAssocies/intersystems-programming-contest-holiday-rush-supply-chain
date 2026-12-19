@@ -11,6 +11,13 @@ spec.loader.exec_module(rules)
 
 
 class WarehouseRulesTests(unittest.TestCase):
+    def test_sample_quantity_half_up(self):
+        self.assertEqual([rules.sample_quantity(n) for n in (0, 24, 25, 50, 74, 75)], [0, 0, 1, 1, 1, 2])
+        with self.assertRaises(ValueError):
+            rules.sample_quantity('1.5')
+        with self.assertRaises(ValueError):
+            rules.sample_quantity(-1)
+
     def test_carrier_deadline_weekend_and_missed_visit(self):
         arrival, missed = rules.carrier_arrival(datetime(2026, 12, 11, 16, 30), [10800, 3600])
         self.assertEqual(arrival, datetime(2026, 12, 14, 10))

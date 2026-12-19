@@ -51,6 +51,10 @@
       "parameters": [{"name": "runId", "in": "path", "required": true, "schema": {"type": "string"}}],
       "get": {"summary": "Read the immutable configuration captured at game start", "description": "Unknown settings remain null. Legacy runs have no snapshot.", "security": [{"bearerAuth": []}], "responses": {"200": {"description": "Versioned configuration"}, "404": {"description": "Run not found"}, "409": {"description": "Legacy run without snapshot"}}}
     },
+    "/api/compass/v1/game-runs/{runId}/payroll": {
+      "parameters": [{"name": "runId", "in": "path", "required": true, "schema": {"type": "string"}}],
+      "get": {"summary": "Read accrued payroll for recorded attendance", "description": "Includes normal paid hours, absence and overtime through the current simulated time. This is a calculation, not an accounting posting; incomplete attendance returns 409.", "security": [{"bearerAuth": []}], "responses": {"200": {"description": "Accrued pay by employee and total"}, "404": {"description": "Run not found"}, "409": {"description": "Missing game configuration, roster or attendance"}}}
+    },
     "/api/compass/v1/game-runs/{runId}/employees": {
       "parameters": [{"name": "runId", "in": "path", "required": true, "schema": {"type": "string"}}],
       "get": {"summary": "Read a game's employees and normal shifts", "description": "Reports the initial roster only, not actual attendance or overtime. Legacy games have no roster.", "security": [{"bearerAuth": []}], "responses": {"200": {"description": "Employee roster"}, "404": {"description": "Run not found"}, "409": {"description": "Legacy run without roster"}}}
@@ -68,6 +72,23 @@
       "parameters": [{"name": "runId", "in": "path", "required": true, "schema": {"type": "string"}}, {"name": "workDate", "in": "path", "required": true, "schema": {"type": "string", "format": "date"}}, {"name": "team", "in": "path", "required": true, "schema": {"type": "integer", "enum": [1, 2]}}],
       "post": {"summary": "Observe attendance once for a team shift", "description": "Persists absence outcomes; recorded outcomes are replayed without another draw. Missing historical shifts prevent a new outcome.", "security": [{"bearerAuth": []}], "responses": {"200": {"description": "Recorded or replayed outcomes"}, "400": {"description": "Invalid inputs, settings or missing history"}, "404": {"description": "Run not found"}, "409": {"description": "Run inactive or outside current shift"}}}
     },
+    "/api/compass/v1/game-runs/{runId}/team-priorities": {
+      "parameters": [{"name": "runId", "in": "path", "required": true, "schema": {"type": "string"}}],
+      "get": {"summary": "Read team work priorities", "description": "Defaults to reception for both teams. The work queue does not yet consume these settings.", "security": [{"bearerAuth": []}], "responses": {"200": {"description": "Team priorities"}, "404": {"description": "Run not found"}, "409": {"description": "Legacy run without team priorities"}}}
+    },
+    "/api/compass/v1/game-runs/{runId}/team-priorities/{team}": {
+      "parameters": [{"name": "runId", "in": "path", "required": true, "schema": {"type": "string"}}, {"name": "team", "in": "path", "required": true, "schema": {"type": "integer", "enum": [1, 2]}}],
+      "put": {"summary": "Set Sam's priority for a team", "description": "Allowed on weekdays while Sam is present, from 06:00 inclusive until 14:00 exclusive simulated time.", "security": [{"bearerAuth": []}], "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "required": ["priority"], "properties": {"priority": {"type": "string", "enum": ["RECEPTION", "PREPARATION"]}}}}}}, "responses": {"200": {"description": "Priority updated"}, "400": {"description": "Invalid priority or team"}, "404": {"description": "Run not found"}, "409": {"description": "Sam is unavailable or legacy run"}}}
+    },
+    "/api/compass/v1/game-runs/{runId}/warehouse-tasks": {
+      "parameters": [{"name": "runId", "in": "path", "required": true, "schema": {"type": "string"}}],
+      "get": {"summary": "List recorded warehouse work requests", "security": [{"bearerAuth": []}], "responses": {"200": {"description": "Work requests"}, "404": {"description": "Run not found"}}},
+      "post": {"summary": "Create a technical work request", "description": "Developer permission required. An explicit weight and valid source are required. Preparation remains waiting until stock allocation is implemented.", "security": [{"bearerAuth": []}], "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "required": ["requestId", "type", "sourceId", "weightKg"], "properties": {"requestId": {"type": "string"}, "type": {"type": "string", "enum": ["PREPARATION", "RECEIVING", "ENV_INSPECTION"]}, "sourceId": {"type": "string"}, "weightKg": {"type": "number", "exclusiveMinimum": true, "minimum": 0}}}}}}, "responses": {"201": {"description": "Waiting request created"}, "200": {"description": "Identical request replayed"}, "400": {"description": "Invalid request or source"}, "403": {"description": "Developer permission required"}, "404": {"description": "Run not found"}, "409": {"description": "Conflict or inactive game"}}}
+    },
+    "/api/compass/v1/game-runs/{runId}/warehouse-tasks/tick": {
+      "parameters": [{"name": "runId", "in": "path", "required": true, "schema": {"type": "string"}}],
+      "post": {"summary": "Advance simulated warehouse work", "description": "Uses recorded attendance and simulated time. WORK_DONE does not itself approve receipts, inspect items or change stock.", "security": [{"bearerAuth": []}], "responses": {"200": {"description": "Progress recorded or attendance needed"}, "404": {"description": "Run not found"}, "409": {"description": "Missing game state or backward clock"}, "500": {"description": "Scheduling failed and was rolled back"}}}
+    },
     "/api/compass/v1/game-runs/{runId}/supplier-orders": {
       "parameters": [{"name": "runId", "in": "path", "required": true, "schema": {"type": "string"}}],
       "post": {"summary": "Schedule a draft SCO purchase order", "description": "Creates a draft order and pending simulated event. Does not contact the supplier or change stock. Unknown price remains unknown.", "security": [{"bearerAuth": []}], "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "required": ["requestId", "productId", "supplierId", "quantity", "unit", "scheduledAt"], "properties": {"requestId": {"type": "string", "maxLength": 64}, "productId": {"type": "string"}, "supplierId": {"type": "string"}, "quantity": {"type": "number", "exclusiveMinimum": true, "minimum": 0}, "unit": {"type": "string"}, "scheduledAt": {"type": "string", "example": "2026-12-19 18:00:00"}}}}}}, "responses": {"201": {"description": "Draft and pending event created"}, "200": {"description": "Identical request replayed"}, "400": {"description": "Invalid request or association"}, "404": {"description": "Game not found"}, "409": {"description": "Conflicting request or invalid game time"}}}
@@ -79,6 +100,46 @@
     "/api/compass/v1/game-runs/{runId}/supplier-orders/process-arrivals": {
       "parameters": [{"name": "runId", "in": "path", "required": true, "schema": {"type": "string"}}],
       "post": {"summary": "Record one due simulated supplier arrival", "description": "Creates an SCO supply shipment and lines and a pending receiving event. Does not inspect, receive or add stock.", "security": [{"bearerAuth": []}], "responses": {"200": {"description": "Arrival recorded or none due"}, "404": {"description": "Run not found"}, "409": {"description": "Run inactive"}, "500": {"description": "Arrival could not be recorded"}}}
+    },
+    "/api/compass/v1/game-runs/{runId}/environment-inspections/process": {
+      "parameters": [{"name": "runId", "in": "path", "required": true, "schema": {"type": "string"}}],
+      "post": {"summary": "Advance one environmental inspection or repair", "description": "Applies the fixed per-item outcomes after employee work, preserves independent blocks, records automatic losses and schedules required repairs.", "security": [{"bearerAuth": []}], "responses": {"200": {"description": "Inspection advanced or none ready"}, "404": {"description": "Game not found"}, "409": {"description": "Game inactive"}}}
+    },
+    "/api/compass/v1/game-runs/{runId}/preparations/process": {
+      "parameters": [{"name": "runId", "in": "path", "required": true, "schema": {"type": "string"}}],
+      "post": {"summary": "Allocate or complete preparation of sold order lines", "description": "Allocates FEFO lots, creates work and marks completed eligible packages ready; no physical stock exits before pickup.", "security": [{"bearerAuth": []}], "responses": {"200": {"description": "Preparation advanced or none ready"}, "404": {"description": "Game not found"}, "409": {"description": "Game inactive"}}}
+    },
+    "/api/compass/v1/game-runs/{runId}/packages": {
+      "parameters": [{"name": "runId", "in": "path", "required": true, "schema": {"type": "string"}}],
+      "get": {"summary": "List packages and their physical contents", "security": [{"bearerAuth": []}], "responses": {"200": {"description": "Packages and source lots"}, "404": {"description": "Game not found"}}}
+    },
+    "/api/compass/v1/game-runs/{runId}/carrier-requests/automatic": {
+      "parameters": [{"name": "runId", "in": "path", "required": true, "schema": {"type": "string"}}],
+      "post": {"summary": "Create a due automatic carrier request", "description": "Uses uncommitted forecast package weight and schedules dedicated visits for oversized packages.", "security": [{"bearerAuth": []}], "responses": {"200": {"description": "Request created or none due"}, "404": {"description": "Game not found"}, "409": {"description": "Game, carrier or request recovery unavailable"}}}
+    },
+    "/api/compass/v1/game-runs/{runId}/carrier-requests/process-handovers": {
+      "parameters": [{"name": "runId", "in": "path", "required": true, "schema": {"type": "string"}}],
+      "post": {"summary": "Process one actual carrier handover", "description": "Checks attendance, capacity and ready packages; records SCO shipments, stock exit, reservations and completed-order scoring atomically.", "security": [{"bearerAuth": []}], "responses": {"200": {"description": "Visit processed or none ready"}, "404": {"description": "Game not found"}, "409": {"description": "Game inactive"}}}
+    },
+    "/api/compass/v1/game-runs/{runId}/receiving/process": {
+      "parameters": [{"name": "runId", "in": "path", "required": true, "schema": {"type": "string"}}],
+      "post": {"summary": "Advance one supplier receiving workflow", "description": "Advances only after employee work is completed; controls damage and sampling, creates repair and putaway work, and places stock after putaway. Conflicts create an alert for review.", "security": [{"bearerAuth": []}], "responses": {"200": {"description": "One receiving stage advanced or none ready"}, "404": {"description": "Game not found"}, "409": {"description": "Game not active"}}}
+    },
+    "/api/compass/v1/game-runs/{runId}/carrier-requests": {
+      "parameters": [{"name": "runId", "in": "path", "required": true, "schema": {"type": "string"}}],
+      "post": {"summary": "Record a standard carrier request", "description": "Creates a pending request; it does not collect packages. Oversized visits wait for package integration.", "security": [{"bearerAuth": []}], "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "required": ["requestId", "carrierId", "trigger"], "properties": {"requestId": {"type": "string"}, "carrierId": {"type": "string"}, "trigger": {"type": "string", "enum": ["MANUAL", "AUTOMATIC"]}, "visitType": {"type": "string", "enum": ["STANDARD"]}}}}}}, "responses": {"201": {"description": "Request recorded"}, "200": {"description": "Identical request replayed"}, "400": {"description": "Invalid request"}, "404": {"description": "Run not found"}, "409": {"description": "Conflict or request outside the permitted window"}}}
+    },
+    "/api/compass/v1/game-runs/{runId}/carrier-requests/dispatch-due": {
+      "parameters": [{"name": "runId", "in": "path", "required": true, "schema": {"type": "string"}}],
+      "post": {"summary": "Send one pending request to the SIM carrier", "security": [{"bearerAuth": []}], "responses": {"200": {"description": "Request sent or none pending"}, "404": {"description": "Run not found"}, "409": {"description": "Run inactive or carrier rejected request"}, "503": {"description": "Carrier temporarily unavailable"}}}
+    },
+    "/api/compass/v1/game-runs/{runId}/carrier-requests/process-arrivals": {
+      "parameters": [{"name": "runId", "in": "path", "required": true, "schema": {"type": "string"}}],
+      "post": {"summary": "Record a due carrier visit", "description": "Records the visit and fee; handover and cost accounting remain pending.", "security": [{"bearerAuth": []}], "responses": {"200": {"description": "Visit arrived or none due"}, "404": {"description": "Run not found"}, "409": {"description": "Run inactive"}}}
+    },
+    "/api/compass/v1/game-runs/{runId}/carrier-requests/daily-warning/{workDate}": {
+      "parameters": [{"name": "runId", "in": "path", "required": true, "schema": {"type": "string"}}, {"name": "workDate", "in": "path", "required": true, "schema": {"type": "string", "format": "date"}}],
+      "post": {"summary": "Check the 14:00 carrier visit warning", "description": "Idempotently checks a simulated weekday once its 14:00 has been reached. Alerts are retained and communicated through the alerts API.", "security": [{"bearerAuth": []}], "responses": {"200": {"description": "Daily check recorded or replayed"}, "400": {"description": "Invalid date or weekend"}, "404": {"description": "Run not found"}, "409": {"description": "Time not reached or visit planning time requires recovery"}}}
     },
     "/api/compass/v1/game-runs/{runId}/orders": {
       "parameters": [{"name": "runId", "in": "path", "required": true, "schema": {"type": "string"}}],
@@ -111,7 +172,7 @@
     },
     "/api/compass/v1/receipts": {
       "get": {"summary": "List the 100 most recent receipts", "security": [{"bearerAuth": []}], "responses": {"200": {"description": "Receipts"}}},
-      "post": {"summary": "Record a pending supplier receipt inspection", "description": "Captures counts and item condition; no inventory is made available until a future approval workflow is implemented.", "security": [{"bearerAuth": []}], "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "required": ["supplierId", "lines"], "properties": {"supplierId": {"type": "string"}, "shipmentId": {"type": "string"}, "lines": {"type": "array", "minItems": 1, "maxItems": 100, "items": {"type": "object", "required": ["productId", "expected", "counted", "accepted", "rejected", "unit", "condition"], "properties": {"productId": {"type": "string"}, "shipmentLineId": {"type": "string", "description": "Optional SCO shipment line, validated against shipment, product and unit"}, "lotNumber": {"type": "string"}, "expected": {"type": "number"}, "counted": {"type": "number"}, "accepted": {"type": "number"}, "rejected": {"type": "number"}, "unit": {"type": "string"}, "condition": {"type": "string"}, "reason": {"type": "string"}}}}}}}}}, "responses": {"201": {"description": "Pending receipt recorded"}, "400": {"description": "Invalid inspection"}}}
+      "post": {"summary": "Record a pending supplier receipt inspection", "description": "Captures counts and item condition. Supply a supplier-scoped requestId for idempotent retries. Shipment-linked expected quantities cannot exceed the shipped quantity. Inventory is not yet made available.", "security": [{"bearerAuth": []}], "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "required": ["supplierId", "lines"], "properties": {"requestId": {"type": "string", "pattern": "^[A-Za-z0-9_-]{1,64}$"}, "supplierId": {"type": "string"}, "shipmentId": {"type": "string"}, "lines": {"type": "array", "minItems": 1, "maxItems": 100, "items": {"type": "object", "required": ["productId", "expected", "counted", "accepted", "rejected", "unit", "condition"], "properties": {"productId": {"type": "string"}, "shipmentLineId": {"type": "string", "description": "Optional SCO shipment line, validated against shipment, product and unit"}, "lotNumber": {"type": "string"}, "expected": {"type": "number"}, "counted": {"type": "number"}, "accepted": {"type": "number"}, "rejected": {"type": "number"}, "unit": {"type": "string"}, "condition": {"type": "string"}, "reason": {"type": "string"}}}}}}}}}, "responses": {"201": {"description": "Pending receipt recorded"}, "200": {"description": "Identical request replayed"}, "400": {"description": "Invalid inspection"}, "409": {"description": "Conflicting request or quantity exceeds shipment"}}}
     },
     "/api/compass/v1/receipts/{receiptId}": {
       "get": {"summary": "Read a receipt inspection", "security": [{"bearerAuth": []}], "parameters": [{"name": "receiptId", "in": "path", "required": true, "schema": {"type": "string"}}], "responses": {"200": {"description": "Receipt and lines"}, "404": {"description": "Receipt not found"}}}

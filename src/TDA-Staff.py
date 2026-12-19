@@ -1,6 +1,7 @@
 """Run-specific employee overtime instructions; attendance is separate."""
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal, InvalidOperation
+import importlib.util
 import json
 import time as wall_time
 import uuid
@@ -58,6 +59,14 @@ def handle(action, run_id, employee_id, work_date, body):
                     or not time(6) <= locked_simulated_now.time() < time(14) or locked_simulated_now >= shift_end):
                 iris.sql.exec('ROLLBACK')
                 return {'http_status': 409, 'error': 'Instruction window has closed'}
+            if query("SELECT ID FROM SC_Data.TDAWarehouseTask WHERE RunID=? AND Status IN ('WAITING','ACTIVE')", run_id):
+                spec = importlib.util.spec_from_file_location('tda_work_scheduler', '/opt/tda-python/TDA-WorkScheduler.py')
+                scheduler = importlib.util.module_from_spec(spec)
+                spec.loader.exec_module(scheduler)
+                settled = scheduler.advance_locked(run_id, locked_simulated_now)
+                if settled['http_status'] != 200 or settled.get('needsAttendance'):
+                    iris.sql.exec('ROLLBACK')
+                    return {'http_status': 409, 'error': 'Settle existing work and attendance before changing hours'}
             rows = query('SELECT ID FROM SC_Data.TDAEmployeeShift WHERE EmployeeID=? AND WorkDate=CAST(? AS DATE)', employee_id, day.isoformat())
             stamp = locked_simulated_now.strftime('%Y-%m-%d %H:%M:%S')
             if rows:
