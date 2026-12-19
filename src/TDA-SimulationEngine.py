@@ -1,13 +1,15 @@
 """Play a timed .game file against the IRIS REST API."""
 import argparse
-from datetime import datetime
+from datetime import datetime, time as datetime_time, timedelta
 import getpass
+import heapq
 import importlib.util
 import json
 import os
 from pathlib import Path
 import sys
 import time
+import uuid
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
@@ -36,6 +38,69 @@ def request(base, method, path, body=None, token=None):
         raise RuntimeError(f'{method} {path}: {exc}') from exc
 
 
+def game_schedule(game, simulated_start):
+    """Yield expiration, team attendance and file events in simulated time order."""
+    config = game['game']
+    speed = config['simulatedHourDurationSeconds']
+    duration = config['realDurationSeconds']
+    def expirations():
+        yield 0, 0, 'expiration', simulated_start.date().isoformat()
+        midnight = datetime.combine(simulated_start.date() + timedelta(days=1), datetime_time.min)
+        while (midnight - simulated_start).total_seconds() / 3600 * speed <= duration:
+            yield (midnight - simulated_start).total_seconds() / 3600, 0, 'expiration', midnight.date().isoformat()
+            midnight += timedelta(days=1)
+    def shifts():
+        day = simulated_start.date()
+        end = simulated_start + timedelta(hours=duration / speed)
+        while day <= end.date():
+            if day.weekday() < 5:
+                for team, hour in ((1, 6), (2, 14)):
+                    begin = datetime.combine(day, datetime_time(hour))
+                    finish = begin + timedelta(hours=8)
+                    if begin < simulated_start < finish:
+                        step = 0
+                    elif begin >= simulated_start:
+                        step = (begin - simulated_start).total_seconds() / 3600
+                    else:
+                        continue
+                    if step * speed <= duration:
+                        yield step, 1, 'attendance', {'workDate': day.isoformat(), 'team': team}
+            day += timedelta(days=1)
+    events = ((event['sendStep'], 2, 'event', event)
+              for event in sorted(game['events'], key=lambda item: item['sendStep']))
+    for step, _, kind, payload in heapq.merge(expirations(), shifts(), events, key=lambda item: (item[0], item[1])):
+        yield step, kind, payload
+
+
+def wait_with_supplier_dispatch(target, base, run_id, token):
+    """Poll due supplier orders while waiting for the next local game event."""
+    last_error = None
+    while True:
+        remaining = target - time.monotonic()
+        if remaining <= 0:
+            return
+        try:
+            arrival = request(base, 'POST', f'/game-runs/{run_id}/supplier-orders/process-arrivals', {}, token)
+            if arrival.get('processed'):
+                print(f"Supplier shipment {arrival['shipmentId']} arrived; waiting for reception", flush=True)
+                last_error = None
+                continue
+            result = request(base, 'POST', f'/game-runs/{run_id}/supplier-orders/dispatch-due', {}, token)
+            if result.get('processed'):
+                print(f"Supplier order {result['orderId']} sent; expected arrival {result['arrivalAt']}", flush=True)
+                last_error = None
+                continue
+            last_error = None
+        except RuntimeError as exc:
+            message = str(exc)
+            if message != last_error:
+                print('Supplier dispatch pending: ' + message, file=sys.stderr, flush=True)
+                last_error = message
+        remaining = target - time.monotonic()
+        if remaining > 0:
+            time.sleep(min(1.0, remaining))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('game', help='Path to a JSON .game file')
@@ -53,21 +118,35 @@ def main():
     start = time.monotonic() - max(0, time.time() - run['startedEpoch'])
     print(f"Game {config['id']} started at {datetime.now().astimezone().isoformat()}, runId={run_id}", flush=True)
     print(f'Confirm pickups using POST /game-runs/{run_id}/orders/{{orderId}}/pickup', flush=True)
-    events = sorted(game['events'], key=lambda event: event['sendStep'])
-    for event in events:
-        target = start + event['sendStep'] * config['simulatedHourDurationSeconds']
-        delay = target - time.monotonic()
-        if delay > 0:
-            time.sleep(delay)
-        result = request(base, 'POST', f'/game-runs/{run_id}/orders', {'event': event}, token)
-        print(f"Order {event['id']} sent: orderId={result['orderId']}", flush=True)
-    remaining = start + config['realDurationSeconds'] - time.monotonic()
-    if remaining > 0:
-        time.sleep(remaining)
+    simulated_start = datetime.fromisoformat(run['simulatedStart'])
+    speed = config['simulatedHourDurationSeconds']
+    for step, kind, payload in game_schedule(game, simulated_start):
+        target = start + step * speed
+        wait_with_supplier_dispatch(target, base, run_id, token)
+        if kind == 'expiration':
+            result = request(base, 'POST', '/inventory/expiration-check', {'asOf': payload}, token)
+            print(f"Expiration check {payload}: newBlocks={result['newBlocks']}", flush=True)
+        elif kind == 'attendance':
+            result = request(base, 'POST', f"/game-runs/{run_id}/attendance/{payload['workDate']}/{payload['team']}", {}, token)
+            absent = sum(employee['status'] == 'ABSENT' for employee in result['employees'])
+            print(f"Attendance team {payload['team']} on {payload['workDate']}: absent={absent}", flush=True)
+        elif payload['type'] == 'environment_reading':
+            reading_id = uuid.uuid5(uuid.NAMESPACE_URL, 'tda-game-reading:' + run_id + ':' + payload['id']).hex
+            observed = simulated_start + timedelta(hours=payload['sendStep'])
+            body = {'readingId': reading_id, 'runId': run_id, 'areaId': payload['areaId'],
+                    'observedAt': observed.strftime('%Y-%m-%d %H:%M:%S'),
+                    'temperature': payload['temperature'], 'humidity': payload['humidity'], 'source': 'SIM'}
+            result = request(base, 'POST', '/environment-readings', body, token)
+            print(f"Reading {payload['id']}: newBlocks={result['newBlocks']}", flush=True)
+        else:
+            result = request(base, 'POST', f'/game-runs/{run_id}/orders', {'event': payload}, token)
+            print(f"Order {payload['id']} sent: orderId={result['orderId']}", flush=True)
+    wait_with_supplier_dispatch(start + config['realDurationSeconds'], base, run_id, token)
     orders = request(base, 'GET', f'/game-runs/{run_id}/orders', token=token)['orders']
     by_event = {order['eventId']: order for order in orders}
     total = 0
-    for event in game['events']:
+    customer_events = [event for event in game['events'] if event['type'] == 'customer_order']
+    for event in customer_events:
         order = by_event.get(event['id'])
         if order is None:
             raise RuntimeError('Missing recorded order: ' + event['id'])
@@ -75,7 +154,10 @@ def main():
         points = rules.score_order(event['requestedDeliveryStep'], pickup)
         total += points
         print(f"{event['id']}: pickupStep={pickup}, points={points}/3")
-    print(f"Score: {total}/{3 * len(game['events'])}")
+    if customer_events:
+        print(f"Score: {total}/{3 * len(customer_events)}")
+    else:
+        print('No customer orders to score.')
 
 
 if __name__ == '__main__':

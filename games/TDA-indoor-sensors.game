@@ -1,0 +1,15 @@
+{
+  "game": {
+    "id": "indoor-sensors-example",
+    "description": "Two indoor readings in storage areas A and B",
+    "simulatedStart": "current-date-time",
+    "realDurationSeconds": 15,
+    "simulatedHourDurationSeconds": 5
+  },
+  "events": [
+    {"id": "reading-a", "type": "environment_reading", "sendStep": 1,
+     "areaId": "A", "temperature": 20, "humidity": 55},
+    {"id": "reading-b", "type": "environment_reading", "sendStep": 2,
+     "areaId": "B", "temperature": 21, "humidity": 60}
+  ]
+}

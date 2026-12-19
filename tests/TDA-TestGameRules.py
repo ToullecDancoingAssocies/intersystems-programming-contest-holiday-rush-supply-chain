@@ -1,11 +1,15 @@
 ﻿"""Boundary checks for timed game scoring and input validation."""
 import importlib.util
+from datetime import datetime
 from pathlib import Path
 import unittest
 
 spec = importlib.util.spec_from_file_location('game_rules', Path(__file__).resolve().parents[1] / 'src' / 'TDA-GameRules.py')
 rules = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(rules)
+engine_spec = importlib.util.spec_from_file_location('simulation_engine', Path(__file__).resolve().parents[1] / 'src' / 'TDA-SimulationEngine.py')
+engine = importlib.util.module_from_spec(engine_spec)
+engine_spec.loader.exec_module(engine)
 
 
 class GameRulesTests(unittest.TestCase):
@@ -19,6 +23,32 @@ class GameRulesTests(unittest.TestCase):
     def test_original_game(self):
         path = Path(__file__).resolve().parents[1] / 'games' / 'three-orders.game'
         self.assertEqual(len(rules.load_game(path)['events']), 3)
+
+    def test_indoor_reading_validation(self):
+        game = {'game': {'id': 'test', 'simulatedStart': 'current-date-time',
+                         'realDurationSeconds': 60, 'simulatedHourDurationSeconds': 10},
+                'events': [{'id': 'sensor', 'type': 'environment_reading', 'sendStep': 1,
+                            'areaId': 'A', 'temperature': 20, 'humidity': 50}]}
+        self.assertEqual(rules.validate_game(game), game)
+        game['events'][0]['areaId'] = 'SAMPLE'
+        with self.assertRaises(ValueError):
+            rules.validate_game(game)
+
+    def test_expiration_check_precedes_event_at_simulated_midnight(self):
+        game = {'game': {'realDurationSeconds': 20, 'simulatedHourDurationSeconds': 10},
+                'events': [{'id': 'reading', 'type': 'environment_reading', 'sendStep': .5}]}
+        schedule = list(engine.game_schedule(game, datetime(2026, 12, 19, 23, 30)))
+        self.assertEqual([(step, kind) for step, kind, _ in schedule],
+                         [(0, 'expiration'), (.5, 'expiration'), (.5, 'event')])
+        self.assertEqual(schedule[1][2], '2026-12-20')
+
+    def test_attendance_is_observed_at_each_team_start(self):
+        game = {'game': {'realDurationSeconds': 10, 'simulatedHourDurationSeconds': 1},
+                'events': [{'id': 'order', 'type': 'customer_order', 'sendStep': 8.5}]}
+        schedule = list(engine.game_schedule(game, datetime(2026, 12, 21, 5, 30)))
+        self.assertEqual([(step, kind) for step, kind, _ in schedule],
+                         [(0, 'expiration'), (.5, 'attendance'), (8.5, 'attendance'), (8.5, 'event')])
+        self.assertEqual([item[2]['team'] for item in schedule if item[1] == 'attendance'], [1, 2])
 
 
 if __name__ == '__main__':

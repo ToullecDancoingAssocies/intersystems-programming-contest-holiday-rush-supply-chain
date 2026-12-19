@@ -1,39 +1,89 @@
-"""Exercise the next-lot endpoint against the actual loaded inventory."""
-from datetime import date, datetime, timedelta
+"""Exercise the next-lot endpoint against isolated real SCO inventory rows."""
 import importlib.util
 import os
 from pathlib import Path
-import subprocess
 import unittest
+import uuid
 
-spec = importlib.util.spec_from_file_location('csv_rest', Path(__file__).with_name('TDA-TestCsvImportation.py'))
+base = Path(__file__).parent
+spec = importlib.util.spec_from_file_location('csv_rest', base / 'TDA-TestCsvImportation.py')
 api = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(api)
+fixture_spec = importlib.util.spec_from_file_location('environment_test_helpers', base / 'TDA-TestEnvironmentRest.py')
+helpers = importlib.util.module_from_spec(fixture_spec)
+fixture_spec.loader.exec_module(helpers)
 
 
 class NextLotTests(unittest.TestCase):
-    def test_next_lot(self):
+    def test_preparation_can_find_globally_reserved_goods(self):
+        suffix = uuid.uuid4().hex
+        product = 'TDA-PREP-' + suffix
+        inventory = 'TDA-PREP-INV-' + suffix
+        helpers.sql_batch([
+            "INSERT INTO SC_Data.Product (uid,name,defaultUom) VALUES ('" + product + "','Reserved preparation test','EACH')",
+            "INSERT INTO SC_Data.ProductInventory (uid,productId,siteLocationId,locationNumber,quantity,quantityReserved,quantityUom,lotNumber,expirationDate) VALUES ('" + inventory + "','" + product + "','LOC-WARE-001','A-003',5,10,'EACH','TEST',CAST('2030-01-01 00:00:00' AS TIMESTAMP))",
+        ])
+        self.addCleanup(helpers.sql_batch, ["UPDATE SC_Data.ProductInventory SET locationNumber=NULL,quantity=0,quantityReserved=0 WHERE uid='" + inventory + "'"])
         status, login = api.rest_request('POST', '/login', {'user': os.environ.get('TDA_TEST_USER', 'TDA'), 'password': os.environ.get('TDA_TEST_PASSWORD', 'TDA')})
         self.assertEqual(status, 200, login)
         token = login['access_token']
-        status, item = api.rest_request('GET', '/next-expiring-lot/PART-FIR/2026-12-11', token=token)
+        url = '/next-expiring-lot/' + product + '/2029-01-01'
+        self.assertEqual(api.rest_request('GET', url, token=token)[0], 404)
+        status, result = api.rest_request('GET', url + '?purpose=preparation', token=token)
+        self.assertEqual(status, 200, result)
+        self.assertEqual(result['inventoryId'], inventory)
+        self.assertEqual(result['availableQuantity'], 5)
+        self.assertEqual(api.rest_request('GET', url + '?purpose=unknown', token=token)[0], 400)
+        helpers.sql_batch(["UPDATE SC_Data.ProductInventory SET locationNumber=NULL WHERE uid='" + inventory + "'"])
+        self.assertEqual(api.rest_request('GET', url + '?purpose=preparation', token=token)[0], 404)
+        self.assertEqual(api.rest_request('GET', url, token=token)[0], 404)
+
+    def test_equal_expiration_uses_earliest_storage_date(self):
+        suffix = uuid.uuid4().hex
+        product = 'TDA-FEFO-' + suffix
+        later = 'TDA-FEFO-A-' + suffix
+        earlier = 'TDA-FEFO-Z-' + suffix
+        helpers.sql_batch([
+            "INSERT INTO SC_Data.Product (uid,name,defaultUom) VALUES ('" + product + "','FEFO tie test','EACH')",
+            *["INSERT INTO SC_Data.ProductInventory (uid,productId,siteLocationId,locationNumber,quantity,quantityUom,lotNumber,expirationDate,storageDate) VALUES ('" + uid + "','" + product + "','LOC-WARE-001','A-003',5,'EACH','TEST',CAST('2030-01-01 00:00:00' AS TIMESTAMP),CAST('" + stored + " 00:00:00' AS TIMESTAMP))"
+              for uid, stored in ((later, '2026-02-01'), (earlier, '2026-01-01'))],
+        ])
+        self.addCleanup(helpers.sql_batch, ["UPDATE SC_Data.ProductInventory SET locationNumber=NULL,quantity=0 WHERE uid IN ('" + later + "','" + earlier + "')"])
+        status, login = api.rest_request('POST', '/login', {'user': os.environ.get('TDA_TEST_USER', 'TDA'), 'password': os.environ.get('TDA_TEST_PASSWORD', 'TDA')})
+        self.assertEqual(status, 200, login)
+        token = login['access_token']
+        status, result = api.rest_request('GET', '/next-expiring-lot/' + product + '/2029-01-01', token=token)
+        self.assertEqual(status, 200, result)
+        self.assertEqual(result['inventoryId'], earlier)
+        helpers.sql_batch(["UPDATE SC_Data.ProductInventory SET storageDate=NULL WHERE uid='" + earlier + "'"])
+        status, result = api.rest_request('GET', '/next-expiring-lot/' + product + '/2029-01-01', token=token)
+        self.assertEqual(status, 409, result)
+
+    def test_expiration_day_is_eligible(self):
+        suffix = uuid.uuid4().hex
+        product = 'TDA-LOT-TEST-' + suffix
+        first = 'TDA-LOT-A-' + suffix
+        second = 'TDA-LOT-B-' + suffix
+        helpers.sql_batch([
+            "INSERT INTO SC_Data.Product (uid,name,defaultUom) VALUES ('" + product + "','Next lot test product','EACH')",
+            *["INSERT INTO SC_Data.ProductInventory (uid,productId,siteLocationId,locationNumber,quantity,quantityUom,lotNumber,expirationDate) VALUES ('" + uid + "','" + product + "','LOC-WARE-001','A-003',5,'EACH','TEST',CAST('" + expiry + " 00:00:00' AS TIMESTAMP))"
+              for uid, expiry in ((first, '2030-01-01'), (second, '2030-01-02'))],
+        ])
+        self.addCleanup(helpers.sql_batch, ["UPDATE SC_Data.ProductInventory SET locationNumber=NULL,quantity=0 WHERE uid IN ('" + first + "','" + second + "')"])
+        status, login = api.rest_request('POST', '/login', {'user': os.environ.get('TDA_TEST_USER', 'TDA'), 'password': os.environ.get('TDA_TEST_PASSWORD', 'TDA')})
+        self.assertEqual(status, 200, login)
+        token = login['access_token']
+        status, item = api.rest_request('GET', '/next-expiring-lot/' + product + '/2030-01-01', token=token)
         self.assertEqual(status, 200, item)
-        self.assertEqual(item['productId'], 'PART-FIR')
-        self.assertGreater(item['availableQuantity'], 0)
-        self.assertGreater(datetime.fromisoformat(item['expirationDate']).date(), date(2026, 12, 11) + timedelta(days=21))
-        sql = ("SELECT TOP 1 uid FROM SC_Data.ProductInventory WHERE productId='PART-FIR' "
-               "AND expirationDate >= '2027-01-02' AND quantity-COALESCE(quantityReserved,0)>0 "
-               "AND (status IS NULL OR status='') ORDER BY expirationDate, uid")
-        command = 'SET r=##class(%SQL.Statement).%ExecDirect(,"' + sql + '") IF r.%Next() { WRITE "EXPECTED_LOT=",r.%Get("uid"),! } ELSE { WRITE "SQL_ERROR=",r.%Message,! }'
-        result = subprocess.run(['docker', 'exec', '-i', os.environ.get('TDA_IRIS_CONTAINER', 'holiday-rush-iris-serveur'),
-                                 'iris', 'session', os.environ.get('TDA_IRIS_INSTANCE', 'IRIS'),
-                                 '-U', os.environ.get('TDA_IRIS_NAMESPACE', 'SC')],
-                                input=command + '\nHALT\n', text=True, capture_output=True, timeout=60)
-        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertIn('EXPECTED_LOT=' + item['inventoryId'], result.stdout)
-        status, result = api.rest_request('GET', '/next-expiring-lot/PART-FIR/not-a-date', token=token)
+        self.assertEqual(item['inventoryId'], first)
+        status, item = api.rest_request('GET', '/next-expiring-lot/' + product + '/2030-01-02', token=token)
+        self.assertEqual(status, 200, item)
+        self.assertEqual(item['inventoryId'], second)
+        status, result = api.rest_request('GET', '/next-expiring-lot/' + product + '/2030-01-03', token=token)
+        self.assertEqual(status, 404, result)
+        status, result = api.rest_request('GET', '/next-expiring-lot/' + product + '/not-a-date', token=token)
         self.assertEqual(status, 400, result)
-        status, result = api.rest_request('GET', '/next-expiring-lot/UNKNOWN-PRODUCT/2026-12-11', token=token)
+        status, result = api.rest_request('GET', '/next-expiring-lot/UNKNOWN-PRODUCT/2030-01-01', token=token)
         self.assertEqual(status, 404, result)
 
 

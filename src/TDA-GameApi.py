@@ -28,12 +28,52 @@ def handle(action, run_id, order_id, payload, user):
                 raise ValueError('Invalid game settings')
             run_id = uuid.uuid4().hex
             now = round(time.time(), 3)
-            query('INSERT INTO SC_Data.TDAGameRun (ID, GameID, StartedEpoch, DurationSeconds, HourSeconds) VALUES (?, ?, ?, ?, ?)', run_id, game, now, duration, speed)
-            return response(201, runId=run_id, startedEpoch=now)
+            spec = importlib.util.spec_from_file_location('tda_settings', '/opt/tda-python/TDA-WarehouseSettings.py')
+            settings = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(settings)
+            iris.sql.exec('START TRANSACTION')
+            try:
+                settings.lock_configuration()
+                snapshot = json.dumps(settings.snapshot(), ensure_ascii=False, separators=(',', ':'))
+                if len(snapshot) > 16000:
+                    raise ValueError('Settings snapshot exceeds 16000 characters')
+                query('INSERT INTO SC_Data.TDAGameRun (ID, GameID, StartedEpoch, DurationSeconds, HourSeconds, SettingsSnapshot) VALUES (?, ?, ?, ?, ?, ?)', run_id, game, now, duration, speed, snapshot)
+                for position, team, slot in ((1, 1, 1), (2, 1, 2), (3, 2, 1)):
+                    query('INSERT INTO SC_Data.TDAEmployee (ID,RunID,Name,TeamCode,TeamPosition) VALUES (?,?,?,?,?)', run_id + '-E' + str(position), run_id, 'Employee ' + str(position), team, slot)
+                iris.sql.exec('COMMIT')
+            except Exception:
+                iris.sql.exec('ROLLBACK')
+                raise
+            return response(201, runId=run_id, startedEpoch=now,
+                            simulatedStart=datetime.fromtimestamp(now).strftime('%Y-%m-%d %H:%M:%S'))
+        if action == 'settings':
+            rows = query('SELECT SettingsSnapshot FROM SC_Data.TDAGameRun WHERE ID=?', run_id)
+            if not rows:
+                return response(404, error='Game run not found')
+            if rows[0][0] in (None, ''):
+                return response(409, error='Legacy game has no settings snapshot')
+            return response(200, runId=run_id, configuration=json.loads(str(rows[0][0])))
+        if action == 'employees':
+            if not query('SELECT ID FROM SC_Data.TDAGameRun WHERE ID=?', run_id):
+                return response(404, error='Game run not found')
+            rows = query('SELECT ID,Name,TeamCode,TeamPosition FROM SC_Data.TDAEmployee WHERE RunID=? ORDER BY TeamCode,TeamPosition', run_id)
+            if not rows:
+                return response(409, error='Legacy game has no employee roster')
+            return response(200, runId=run_id, employees=[{'id': str(uid), 'name': str(name), 'team': int(team), 'position': int(position),
+                            'normalStart': '06:00' if int(team) == 1 else '14:00',
+                            'normalEnd': '14:00' if int(team) == 1 else '22:00'}
+                           for uid, name, team, position in rows])
         run = query('SELECT StartedEpoch, DurationSeconds, HourSeconds FROM SC_Data.TDAGameRun WHERE ID=?', run_id)
         if not run:
             return response(404, error='Game run not found')
         start, duration, speed = map(float, run[0])
+        if action == 'details':
+            elapsed = max(0, min(time.time() - start, duration))
+            simulated_start = datetime.fromtimestamp(start)
+            return response(200, runId=run_id, startedEpoch=start, durationSeconds=duration,
+                            hourSeconds=speed, simulatedStart=simulated_start.strftime('%Y-%m-%d %H:%M:%S'),
+                            simulatedNow=(simulated_start + timedelta(hours=elapsed / speed)).strftime('%Y-%m-%d %H:%M:%S'),
+                            active=start <= time.time() <= start + duration)
         if action == 'order':
             event = data['event']
             if not isinstance(event, dict) or event.get('type') != 'customer_order':
@@ -58,6 +98,12 @@ def handle(action, run_id, order_id, payload, user):
             for line in event['lines']:
                 if not query('SELECT uid FROM SC_Data.Product WHERE uid=?', line['productId']):
                     return response(400, error='Unknown product: ' + line['productId'])
+            spec = importlib.util.spec_from_file_location('tda_order_components', '/opt/tda-python/TDA-OrderComponents.py')
+            components = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(components)
+            def bom_for_product(product_id):
+                return query('SELECT itemId, quantity, unitOfMeasure, isAlternate FROM SC_Data.BOM WHERE productId=?', product_id)
+            required_items = components.required_items(event['lines'], bom_for_product)
             body = json.dumps(event, ensure_ascii=False, separators=(',', ':'))
             if len(body) > 16000:
                 raise ValueError('Order too large')
@@ -72,11 +118,15 @@ def handle(action, run_id, order_id, payload, user):
                     line_id = order_id + '-' + str(index)
                     query('INSERT INTO SC_Data.SalesOrderLine (uid, salesOrderId, lineNumber, productId, quantity, unitOfMeasure, status) VALUES (?, ?, ?, ?, ?, ?, ?)', line_id, order_id, str(index), line['productId'], line['quantity'], 'Each', 'Active')
                 query('INSERT INTO SC_Data.TDAGameOrder (ID, RunID, EventID, Payload) VALUES (?, ?, ?, ?)', order_id, run_id, event_id, body)
+                spec = importlib.util.spec_from_file_location('tda_reservations', '/opt/tda-python/TDA-Reservations.py')
+                reservations = importlib.util.module_from_spec(spec)
+                spec.loader.exec_module(reservations)
+                reservations.reconcile()
                 iris.sql.exec('COMMIT')
             except Exception:
                 iris.sql.exec('ROLLBACK')
                 raise
-            return response(201, orderId=order_id, eventId=event_id)
+            return response(201, orderId=order_id, eventId=event_id, requiredItems=required_items)
         if action == 'list':
             rows = query('SELECT ID, EventID, Payload, PickupEpoch, PickupBy FROM SC_Data.TDAGameOrder WHERE RunID=? ORDER BY EventID', run_id)
             orders = []

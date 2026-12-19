@@ -29,7 +29,9 @@ CREATE TABLE SC_Data.TDAStoragePeriod (ID VARCHAR(64) NOT NULL PRIMARY KEY, Inbo
 CREATE TABLE SC_Data.TDACarrierPolicy (ID VARCHAR(64) NOT NULL PRIMARY KEY, RunID VARCHAR(64) NOT NULL, CarrierID VARCHAR(256) NOT NULL, EffectiveFrom TIMESTAMP NOT NULL, EffectiveTo TIMESTAMP, TriggerKg NUMERIC(18,3) NOT NULL, CapacityKg NUMERIC(18,3), LastPickupTime VARCHAR(8) NOT NULL, NoticeMinutes INTEGER NOT NULL);
 CREATE TABLE SC_Data.TDAPickupBatch (ID VARCHAR(64) NOT NULL PRIMARY KEY, RunID VARCHAR(64) NOT NULL, CarrierPolicyID VARCHAR(64) NOT NULL, RequestID VARCHAR(64), Status VARCHAR(32) NOT NULL, TriggerType VARCHAR(32) NOT NULL, RequestedAt TIMESTAMP NOT NULL, PickedUpAt TIMESTAMP);
 CREATE TABLE SC_Data.TDAPickupBatchPackage (ID VARCHAR(64) NOT NULL PRIMARY KEY, BatchID VARCHAR(64) NOT NULL, PackageID VARCHAR(64) NOT NULL, WeightKg NUMERIC(18,3) NOT NULL);
-CREATE TABLE SC_Data.TDAAlert (ID VARCHAR(64) NOT NULL PRIMARY KEY, RunID VARCHAR(64) NOT NULL, AlertType VARCHAR(32) NOT NULL, BusinessDate DATE NOT NULL, RaisedAt TIMESTAMP NOT NULL, Status VARCHAR(32) NOT NULL, Details VARCHAR(512));
+-- Reuse SC_Data.TDAAlert from TDA-simulation-tables.sql and the existing alert API.
+-- Alerts are retained after polling; CommunicatedAt records communication.
+-- Run-specific and business-date filters are not yet represented or implemented.
 -- Rates are versioned; snapshots on cost entries preserve the actual calculation.
 CREATE TABLE SC_Data.TDACostRate (ID VARCHAR(64) NOT NULL PRIMARY KEY, RunID VARCHAR(64) NOT NULL, CostType VARCHAR(32) NOT NULL, ScopeType VARCHAR(32) NOT NULL, ScopeID VARCHAR(256), Rate NUMERIC(18,6) NOT NULL, RateUnit VARCHAR(32) NOT NULL, Currency VARCHAR(8) NOT NULL, EffectiveFrom TIMESTAMP NOT NULL, EffectiveTo TIMESTAMP);
 CREATE TABLE SC_Data.TDACostEntry (ID VARCHAR(64) NOT NULL PRIMARY KEY, RunID VARCHAR(64) NOT NULL, CostType VARCHAR(32) NOT NULL, SourceType VARCHAR(32) NOT NULL, SourceID VARCHAR(256) NOT NULL, RateID VARCHAR(64), Quantity NUMERIC(18,6), RateSnapshot NUMERIC(18,6), Amount NUMERIC(18,2) NOT NULL, Currency VARCHAR(8) NOT NULL, OccurredAt TIMESTAMP NOT NULL, Status VARCHAR(32) NOT NULL);

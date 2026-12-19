@@ -14,7 +14,7 @@ ClassMethod Run() As %String
         If ##class(Security.Resources).Exists(resource) {
             Set sc=##class(Security.Resources).Get(resource,.res)
             If $SYSTEM.Status.IsError(sc) Throw ##class(%Exception.StatusException).CreateFromStatus(sc)
-            If $Get(res("PublicPermission"))'="" && $Get(res("PublicPermission"))'="0" {
+            If ($Get(res("PublicPermission"))'="") && ($Get(res("PublicPermission"))'="0") {
                 Set result="TDA_SETUP_ERROR: La ressource TDA_API possede des droits publics; configuration inchangee."
             }
         }
@@ -32,6 +32,31 @@ ClassMethod Run() As %String
                 Set sc=##class(Security.Resources).Create(resource,"Acces API Compass","")
                 If $SYSTEM.Status.IsError(sc) Throw ##class(%Exception.StatusException).CreateFromStatus(sc)
             }
+            Set configResource="TDA_CONFIG", configRole="TDA_CONFIG_DEV"
+            If ##class(Security.Resources).Exists(configResource) {
+                Set sc=##class(Security.Resources).Get(configResource,.configProps)
+                If $SYSTEM.Status.IsError(sc) Throw ##class(%Exception.StatusException).CreateFromStatus(sc)
+                If ($Get(configProps("PublicPermission"))'="") && ($Get(configProps("PublicPermission"))'="0") {
+                    Set result="TDA_SETUP_ERROR: TDA_CONFIG has public permissions; configuration unchanged."
+                }
+            } Else {
+                Set sc=##class(Security.Resources).Create(configResource,"Developer scenario configuration","")
+                If $SYSTEM.Status.IsError(sc) Throw ##class(%Exception.StatusException).CreateFromStatus(sc)
+            }
+            If result="TDA_SETUP_OK" {
+                If ##class(Security.Roles).Exists(configRole) {
+                    Set sc=##class(Security.Roles).Get(configRole,.roleProps)
+                    If $SYSTEM.Status.IsError(sc) Throw ##class(%Exception.StatusException).CreateFromStatus(sc)
+                    If ($Get(roleProps("Resources"))'="TDA_CONFIG:U") || ($Get(roleProps("GrantedRoles"))'="") {
+                        Set result="TDA_SETUP_ERROR: TDA_CONFIG_DEV differs from expected; role unchanged."
+                    }
+                } Else {
+                    Set sc=##class(Security.Roles).Create(configRole,"Developer scenario configuration","TDA_CONFIG:U","")
+                    If $SYSTEM.Status.IsError(sc) Throw ##class(%Exception.StatusException).CreateFromStatus(sc)
+                }
+            }
+        }
+        If result="TDA_SETUP_OK" {
             If $Get(system("JWTIssuer"))="" {
                 Set changes("JWTIssuer")="TDA-Compass"
                 Set sc=##class(Security.System).Modify("SYSTEM",.changes)

@@ -1,0 +1,46 @@
+# Supplier receiving model - task 1.8
+
+## Purpose and current state
+
+A supplier shipment arrives at Sam's warehouse against a purchase order. Receiving must connect the ordered and shipped quantities to what staff actually count, inspect, repair and place in storage. Goods become available to customer orders only after the applicable checks and repairs are complete and the goods have been placed in storage. Receiving is separate from the supplier order and from a sales order.
+
+The current `POST /api/compass/v1/receipts` creates a pending `TDAGoodsReceipt` and lines. It validates that the supplier exists, and, when a shipment is provided, that the shipment exists and belongs to that supplier. A line may specify `shipmentLineId`; when provided, the API verifies that the line belongs to that shipment and matches the product and unit, and stores the link in `TDAGoodsReceiptLine.ShipmentLineID`. The field is nullable for existing and manual receipts and is not a database-enforced SCO foreign key. The API validates product and unit references, counts, condition and discrepancy reason; accepted plus rejected must equal counted. `GET /receipts` and `GET /receipts/{receiptId}` expose pending records. A real REST and SQL test linked a simulated shipment line to a pending receipt and verified that physical stock did not change. The API does **not** approve a receipt, repair goods, assign a cell, create available stock or reconcile reservations. It does not yet prevent duplicate or excess receipt lines across requests.
+
+During the initial review on 19 December 2026, the local instance had three receipt headers and three receipt lines. A later integrity check found that their apparently populated shipment and lot fields actually contained Python object-reference strings where SQL `NULL` was intended; no matching shipments existed. Those three test headers and lines were corrected to SQL `NULL`, and the receipt writer was fixed. No receipt line without a parent header was found in the specific join checked. These are observations of test data, not evidence that the full receiving process works.
+
+## SCO and TDA responsibilities
+
+| Record | Purpose and present limit |
+| --- | --- |
+| `PurchaseOrder` / `PurchaseOrderLine` | The SCO supplier order and its products and quantities. A supplier order can be fulfilled in several deliveries; the remaining quantity must be calculated across them. |
+| `SupplyShipment` / `SupplyShipmentLine` | The SCO delivery and its contents, including references to the purchase order and order line. Validate that the shipment, supplier, purchase order, order line, product and units agree; some SCO references use `NoCheck=1`. |
+| `TDAGoodsReceipt` | The current application receipt header stores supplier, optional shipment, receipt time, operator and status. It currently uses `CURRENT_TIMESTAMP`, the real server time, not an explicitly captured simulated arrival or receiving time. |
+| `TDAGoodsReceiptLine` | The current line stores product, optional lot number, expected, counted, accepted and rejected quantities, unit, condition and reason. It has no shipment-line or purchase-order-line identifier and no expiration date. |
+| `ProductInventory` | The authoritative SCO physical stock after placement. Product, site, cell convention, lot, expiration, quantity and unit must be recorded according to the [stock design](TDA-warehouse-stock-design.md). |
+
+The inspected `SC_Data` table names include the SCO shipment tables and the TDA receipt tables, but no other table with `RECEIPT`, `QUALITY` or `INSPECT` in its name. This name-based check does not prove that SCO has no other receiving capability. Reuse an appropriate native object if its semantics are verified; otherwise extend the existing receipt structures minimally instead of creating another independent purchase or stock ledger.
+
+## Design direction
+
+1. **Arrival and waiting.** The supplier simulator records a delivery against the SCO order and shipment. A delivery arriving while the warehouse is closed waits until the next opening; if no employee is present while it is open, it waits until one is available. The simulation must distinguish the supplier's simulated arrival time from the time staff begin and complete receiving. The existing receipt timestamp must not be interpreted as that simulated arrival without a defined conversion or additional data.
+2. **Link and count.** Each received line must be traceable to the `SupplyShipmentLine` and, through it, the `PurchaseOrderLine`; the header remains associated with the supplier and shipment. Validate those links in application logic and handle partial or repeated deliveries. Store expected and counted quantities, units, discrepancies and reasons without silently accepting duplicate events. The exact receipt-line field or other native SCO representation and its constraints must be decided before migration.
+3. **Inspect and repair.** Record the condition and the accepted/rejected decision separately from the physical availability of goods. Transport damage is an independent simulated event, initially one item in fifty. Damage solely from transport is repairable, and damaged goods must be repaired before storage. Record the outcome and the work needed; one condition on an entire current receipt line may not describe mixed item outcomes, so represent split quantities without double-counting.
+4. **Sample.** The earlier game decision requests a 2% sample rounded to the nearest whole unit and a sample area. The tie-breaking rule, ownership and later handling of sample units have not been settled. Represent the sampled quantity explicitly and ensure it is not also counted as eligible A+B stock. Do not invent how samples return to stock or are consumed until that rule is decided.
+5. **Place in stock.** For accepted and repaired goods, record the physical product, site, cell, quantity, unit, lot and expiration on SCO inventory at placement. Every physical item in this demonstrator requires an expiration date. The source and validation of that date and the policy for a supplier delivery without a lot identifier must be specified. `TDAGoodsReceiptLine.LotNumber` allows 256 characters whereas `ProductInventory.lotNumber` allows 128; validate or define a mapping before transfer instead of truncating silently.
+6. **Update availability and audit.** Only after placement can eligible A+B quantity contribute to availability. Recalculate reservations and shortage state using the same transactional and idempotent stock rules as the rest of the warehouse. Record relevant simulated times, actor, quantities and stock movements; the existing `TDAStockMovement` does not yet identify an inventory row or lot. Supplier-specific purchase price, currency and weight must remain traceable for cost calculations without inventing missing reference values.
+
+The exact meaning of `accepted`, `rejected` and sampling must remain consistent across the receipt, inventory, supplier order and cost records. A receipt can contain a discrepancy or damaged goods without creating untraceable stock. A proposed state sequence is arrival/waiting, receiving, inspection, repair if required, placement and completion; these labels and transitions are **design concepts**, not existing SCO or TDA status values.
+
+## Constraints and failure cases to implement
+
+- Require a valid game and supplier-order context for the simulated flow, while deciding separately whether the existing receipt API must continue to support manual receipts without a shipment.
+- Match each receipt line to its order and shipment line, product and unit. Define how to record missing, excess, duplicate and unexpected goods without automatically counting them as sellable stock. Prevent double counting across partial deliveries and retries.
+- Validate nonnegative quantities and conservation across counted, accepted, rejected, sampled, damaged, repaired and stored amounts. A missing expiration on physical goods must block their availability, not become a fabricated date.
+- Respect the agreed employee availability, arrival order and team priorities. Receiving, repair and placement consume separate employee time; these tasks and their scheduler are not implemented.
+- Store simulated time explicitly where game events require it, and record the real audit time separately if needed. Do not substitute `CURRENT_TIMESTAMP` for the simulated game clock.
+- Use transactions and stable identifiers to make stock placement and retries safe. A receipt record or HTTP success alone does not establish that stock changed exactly once.
+- Verify calculations and relationships with real REST and SQL tests, including no stock before placement, transport damage and repair, closed warehouse, no employee, partial deliveries, duplicate messages, discrepancies, expiration and sampling once its rules are settled.
+
+Task 1.8 defines the model. Task 13 remains in progress for staff work, inspection outcomes, repair, sampling and placement. The sample rule requires its own clarification; a receipt test creates a fictional pending receipt in IRIS.
+
+See also the [inspection, repair and loss design](TDA-inspection-loss-design.md) for transport damage, environmental exposure and loss accounting.

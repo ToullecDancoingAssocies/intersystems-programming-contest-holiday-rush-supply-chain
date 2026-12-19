@@ -58,6 +58,30 @@ services:
       - ./models/TDA-openapi.json:/usr/share/nginx/html/TDA-openapi.json:ro
       - ./webgateway/TDA-swagger-nginx.conf:/etc/nginx/templates/default.conf.template:ro
 
+  sim-supplier:
+    image: crunchco-compass-sco:2026.1-1.7.3
+    profiles:
+      - sim
+    entrypoint: ["/usr/bin/python3", "/opt/tda-python/TDA-SupplierSimulator.py"]
+    environment:
+      TDA_SIM_SUPPLIER_PORT: 8090
+      TDA_SIM_SUPPLIER_DB: /external/dur/tda-sim-supplier/orders.sqlite
+    volumes:
+      - ./src:/opt/tda-python:ro
+      - ./external:/external
+
+  sim-carrier:
+    image: crunchco-compass-sco:2026.1-1.7.3
+    profiles:
+      - sim
+    entrypoint: ["/usr/bin/python3", "/opt/tda-python/TDA-CarrierSimulator.py"]
+    environment:
+      TDA_SIM_CARRIER_PORT: 8091
+      TDA_SIM_CARRIER_DB: /external/dur/tda-sim-carrier/requests.sqlite
+    volumes:
+      - ./src:/opt/tda-python:ro
+      - ./external:/external
+
   logireport:
     image: ${LOGI_REPORT_IMAGE:-logianalytics/logireport-server:25.3.3-jdk17}
     profiles:

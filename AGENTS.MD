@@ -1,5 +1,11 @@
 # Objectif du dépôt
 
+## Task progress tracking
+
+- After completing a task, update its status in `tasktodo.csv` and append a checkpoint to `TDA-task-progress.csv` after accounting for any tasks added, reopened or split. Report the task slope to the user: positive when the number of open tasks increases, zero when it stays constant, and negative when it decreases. Include the current open count and its change.
+- Track the highest **observed** number of open tasks from the recorded checkpoints. When reporting whether the project is before or after its peak, distinguish the observed peak from the ultimate peak: a decline does not prove that more tasks will not be discovered. Do not invent historical checkpoints.
+- Keep project documentation in English. During sustained work, review its organization approximately every 20 minutes and reorganize when useful; this applies while actively working, not as a background job.
+
 ## Reprise du 9 décembre 2026
 
 - Le guide HTML en anglais commence à `documentation/TDA-guide-index.html` ; les flux et limitations du simulateur sont dans `documentation/TDA-guide-flows.html`. Le joueur fait lui-même ses prévisions ; les seuils environnementaux par article sont des axiomes de Sam, pas des données fabricants.

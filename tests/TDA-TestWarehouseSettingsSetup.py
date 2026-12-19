@@ -9,6 +9,7 @@ class SettingsSetupTests(unittest.TestCase):
         commands = [
             'set s=$system.OBJ.Load("/opt/tda-python/TDA-WarehouseSetup.cls","ck")',
             'if $system.Status.IsOK(s) { set s=##class(TDA.WarehouseSetup).Initialize() }',
+            'if $system.Status.IsOK(s) { do ##class(TDA.WarehouseSetup).Defaults() set r=##class(%SQL.Statement).%ExecDirect(,"SELECT COUNT(*) FROM SC_Data.TDAReservationControl WHERE ID=\'CONFIG\'") if r.%Next() write "TDA_CONFIG_LOCK_ROWS=",r.%GetData(1),! }',
             'if $system.Status.IsOK(s) { write "TDA_WAREHOUSE_SETUP_OK",! } else { write "TDA_WAREHOUSE_SETUP_ERROR ",$system.Status.GetErrorText(s),! }',
             'halt',
         ]
@@ -17,6 +18,7 @@ class SettingsSetupTests(unittest.TestCase):
                                 input='\n'.join(commands) + '\n', text=True, capture_output=True, timeout=60)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn('TDA_WAREHOUSE_SETUP_OK', result.stdout, result.stdout + result.stderr)
+        self.assertIn('TDA_CONFIG_LOCK_ROWS=1', result.stdout, result.stdout + result.stderr)
         self.assertNotIn('TDA_WAREHOUSE_SETUP_ERROR', result.stdout)
 
 

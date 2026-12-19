@@ -1,0 +1,42 @@
+# Warehouse employees, teams and shifts - task 1.9
+
+## Agreed game rules
+
+The demonstrator starts with three warehouse employees and two teams. Team 1 has two employees and works from 06:00 to 14:00; team 2 has one employee and works from 14:00 to 22:00. These are simulated local times. Each employee belongs to one team for the entire game. The warehouse operates Monday through Friday; weekends are closed and public holidays are ignored. New games now create three `TDAEmployee` records transactionally with the game and expose their roster and normal shift hours through `GET /game-runs/{runId}/employees`. Existing games are not assigned invented historical employees and return 409 for this route. The roster reports normal shifts; recorded attendance is available separately as described in the [attendance design](TDA-attendance-design.md).
+
+Sam manages the warehouse and gives instructions. Sam is not one of the three warehouse employees, does not perform warehouse tasks and contributes no warehouse throughput. Sam is present during the first team's normal shift. The precise boundary for an instruction at Sam's departure remains to be specified.
+
+Sam chooses overtime **individually**, not for an entire team. An employee's planned daily hours are 8, 8.5, 9, 9.5 or 10, with overtime after the normal shift. A first-team employee working beyond 14:00 overlaps team 2; a second-team employee can work beyond 22:00. Sam must issue the second-team employee's overtime instruction before leaving and may change or cancel a planned instruction only before that employee's overtime begins, while Sam can give instructions. An instruction already in progress cannot be changed. Within the daily limit and while Sam is present, Sam may choose overtime for an employee of the other team to compensate for an absence; the employee's team does not change.
+
+The first implementation stores individual planned hours in `TDAEmployeeShift` and provides `GET` and `PUT /game-runs/{runId}/employees/{employeeId}/shifts/{workDate}`. The default is eight hours when no instruction exists. It accepts half-hour increments up to ten on weekdays within the game's date range, and accepts changes only while Sam is present from 06:00 inclusive to 14:00 exclusive and before the employee's normal shift end. A per-run row lock serializes changes. The implementation permits instructions for later weekdays within the game; whether future-day instructions are desired needs validation in play. It records the simulated instruction time but not yet the user identity or instruction history. It does not record actual attendance, execute overtime or calculate pay. A real REST and SQL test verified two individual instructions and invalid increments.
+
+All three employees use the same initial wage of USD 8 per simulated hour; overtime above eight hours receives the configured 25% premium, initially USD 10 per overtime hour. All hours worked under an instruction are paid, including idle time. Baseline productivity is 10 kg per employee per simulated hour for warehouse tasks. These numbers exist as global developer settings but are not yet snapshotted per game or applied to an operational workforce workflow.
+
+Team priority is a separate choice from individual hours: Sam chooses reception versus preparation priority **per team**. Employees finish their current task before taking a newly arrived priority task; when their priority category has no eligible work, they take eligible work from the other category. An ending shift can interrupt work, which resumes from recorded progress. Humidity inspection and required repair take priority according to the agreed rules. The [warehouse task design](TDA-warehouse-task-design.md) specifies the intended queue and assignment model; it is not implemented.
+
+## Existing structures and limits
+
+On 19 December 2026, a name-based search of local `SC_Data` tables and columns found no table named for employees, staff, workers, persons, shifts, schedules or teams, and no column containing employee, worker or shift. This does not prove that no suitable SCO feature exists elsewhere or under another name. Recheck relevant native SCO capabilities before creating extensions, while keeping the demonstrator simple.
+
+`models/TDA-warehouse-cost-design.sql` is an undeployed draft. It proposes team, employee, membership, shift and policy tables, but its `TDAWorkPolicy` attaches daily hours to `TeamID`: that conflicts with the individual overtime decision. Its dated `TDAEmployeeTeam` design would also need a per-game invariant to prevent team changes and overlapping membership. The draft must not be deployed as-is. The pure functions in `src/TDA-WarehouseRules.py` can calculate work and pay but do not persist staff or execute schedules.
+
+## Minimal design direction
+
+Reuse the authoritative `TDAGameRun` and its planned per-run settings snapshot. If the SCO review does not provide suitable native records, use the existing draft concepts as a starting point for the smallest required extensions:
+
+1. **Employee within a game:** record an employee identifier, `RunID`, display name and one team code for each of the three employees. Team membership is fixed for the run; uniqueness and a reference to the correct game must be enforced. A separate team-membership history table is not needed merely to represent this fixed relationship. Sam is modeled as the game operator, not as a fourth warehouse employee.
+2. **Individual daily shift:** record the employee, game, simulated work date, normal shift boundaries and the currently planned end or selected daily hours. Enforce one applicable plan per employee and work date, valid team membership in the same game, half-hour increments, the 8-to-10-hour bounds and overtime after the normal shift. The team is obtained from the employee's fixed membership; if it is also stored on the shift, validate that the two agree.
+3. **Instructions and priority:** keep individual overtime choices distinct from the reception/preparation priority per team. Record who gave an instruction and when it became effective in simulated time. Decide the minimum audit history and how team priority is represented with the task model; do not infer one employee's overtime from another's.
+4. **Actual presence and paid work:** keep scheduled hours distinct from the attendance outcome and actual worked or paid hours. The [attendance design](TDA-attendance-design.md) describes absences, the four-week overtime history and pay during absence; this design must associate those outcomes with the same employee, shift and game without counting idle paid time as unpaid. Probability calibration remains outstanding.
+
+This is a conceptual model, not deployed DDL. It does not mandate adding a new table when a verified SCO structure or an existing suitable extension suffices. Decide how names, default shift times and initial membership are initialized for each run, how a schedule is generated over weekdays and how an existing instruction is safely changed before implementation.
+
+## Integrity and implementation checks
+
+- Prevent an employee from belonging to multiple teams or changing teams during a game; reject cross-game employee/shift references and duplicate daily plans.
+- Validate the date, normal shift, 30-minute increments, ten-hour limit, individual instruction timing and the second-team instruction before Sam leaves. Define the exact 14:00 boundary.
+- Record a simulated timestamp for scheduling decisions; do not substitute the real server time for game time. Keep run isolation when multiple games exist.
+- Use the run's fixed configuration for wages, overtime premium and productivity once the snapshot is implemented. Do not silently use today's mutable developer settings in an already running game.
+- Verify normal hours, overlapping overtime, absence compensation, idle paid time, weekends, shift interruption and team-priority fallback using real IRIS and REST workflows when those workflows exist.
+
+Task 1.9 defines staff and shift relationships. Task 1.10 covers attendance and absence, task 1.11 covers the work queue and team priorities, and tasks 4 and 5 cover implementation. Tasks 4 and 5 include run-specific employee records, a roster API, planned individual hours and recorded daily attendance; actual work intervals, payroll and operational task assignment remain unimplemented. Real REST and SQL tests verified the roster, hours and attendance.

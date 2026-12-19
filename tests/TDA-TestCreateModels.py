@@ -45,7 +45,7 @@ class CreateModelTests(unittest.TestCase):
                       'TDAPickupRequest', 'TDAPickupRequestLine', 'TDAPickupEvent',
                       'TDADeliveryNote', 'TDADeliveryNoteLine', 'TDAOperationalRequest',
                       'TDASimulationRun', 'TDASimulationEvent', 'TDAForecastDecision',
-                      'TDAForecastLine', 'TDAGameRun', 'TDAGameOrder', 'TDAHistoryWeek', 'TDAHistoryDemand', 'TDAHistoryStock'):
+                      'TDAForecastLine', 'TDAGameRun', 'TDAGameOrder', 'TDAEmployee', 'TDAEmployeeShift', 'TDAAttendance', 'TDAHistoryWeek', 'TDAHistoryDemand', 'TDAHistoryStock', 'TDAAlert', 'TDAReservationControl', 'TDAInventoryBlock'):
             statements.append((table, 'SELECT ID FROM SC_Data.' + table + ' WHERE 1=0' if table not in
                                ('TDAReceiptStatus', 'TDAItemCondition', 'TDAReceiptReason') else
                                'SELECT Code, Label FROM SC_Data.' + table + ' WHERE 1=0'))
@@ -58,6 +58,12 @@ class CreateModelTests(unittest.TestCase):
             'TDAGoodsReceiptLine': 'ReceiptID, ProductID, ExpectedQuantity, CountedQuantity, AcceptedQuantity, RejectedQuantity, ConditionCode, ReasonCode',
             'TDAEnvironmentReading': 'AreaID, ObservedAt, Temperature, Humidity, Source',
             'TDAItemEnvironmentPolicy': 'ProductID, TemperatureMin, TemperatureMax, HumidityMin, HumidityMax, Severity, ExposureMinutes, DefinedBy',
+            'TDAAlert': 'AlertType, ProductID, Message, CreatedAt, CommunicatedAt, CommunicationBatch',
+            'TDAReservationControl': 'Revision',
+            'TDAInventoryBlock': 'InventoryID, BlockType, Active, Reason, ReadingID, ChangedAt',
+            'TDAEmployee': 'RunID, Name, TeamCode, TeamPosition',
+            'TDAEmployeeShift': 'RunID, EmployeeID, WorkDate, PlannedHours, InstructedAt',
+            'TDAAttendance': 'RunID, EmployeeID, WorkDate, Status, AbsentUntil, Probability, Draw, OvertimeHistory, StartedAt, DecidedAt',
         }
         for table, columns in required_columns.items():
             statements.append((table, 'SELECT ' + columns + ' FROM SC_Data.' + table + ' WHERE 1=0'))
@@ -71,6 +77,43 @@ class CreateModelTests(unittest.TestCase):
                 + label + ' ",r.%SQLCODE," ",r.%Message,! } } '
                 'CATCH ex { SET failed=1 WRITE "MODEL_SQL_EXCEPTION '
                 + label + ' ",ex.DisplayString(),! } }')
+        # CREATE TABLE IF NOT EXISTS does not add constraints to an existing table.
+        for constraint, ddl in (
+            ('TDAInventoryBlockPair', 'ALTER TABLE SC_Data.TDAInventoryBlock ADD CONSTRAINT TDAInventoryBlockPair UNIQUE (InventoryID, BlockType)'),
+            ('TDAInventoryBlockReadingFK', 'ALTER TABLE SC_Data.TDAInventoryBlock ADD CONSTRAINT TDAInventoryBlockReadingFK FOREIGN KEY (ReadingID) REFERENCES SC_Data.TDAEnvironmentReading (ID)'),
+        ):
+            check = ("SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLE_CONSTRAINTS WHERE TABLE_SCHEMA='SC_Data' "
+                     "AND TABLE_NAME='TDAInventoryBlock' AND CONSTRAINT_NAME='" + constraint + "'")
+            commands.append(
+                'IF \'failed { TRY { SET c=##class(%SQL.Statement).%ExecDirect(,"' + check + '") '
+                'IF c.%SQLCODE<0 { SET failed=1 WRITE "MODEL_CONSTRAINT_CHECK_ERROR ' + constraint + ' ",c.%SQLCODE," ",c.%Message,! } '
+                'ELSE { IF c.%Next() { IF c.%GetData(1)=0 { SET r=##class(%SQL.Statement).%ExecDirect(,"' + ddl + '") '
+                'IF r.%SQLCODE<0 { SET failed=1 WRITE "MODEL_CONSTRAINT_ERROR ' + constraint + ' ",r.%SQLCODE," ",r.%Message,! } } } '
+                'ELSE { SET failed=1 WRITE "MODEL_CONSTRAINT_CHECK_EMPTY ' + constraint + '",! } } } '
+                'CATCH ex { SET failed=1 WRITE "MODEL_CONSTRAINT_EXCEPTION ' + constraint + ' ",ex.DisplayString(),! } }')
+        # Older game runs keep a SQL NULL snapshot; never invent their historical settings.
+        check = ("SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA='SC_Data' "
+                 "AND TABLE_NAME='TDAGameRun' AND COLUMN_NAME='SettingsSnapshot'")
+        ddl = 'ALTER TABLE SC_Data.TDAGameRun ADD SettingsSnapshot VARCHAR(16000)'
+        commands.append(
+            'IF \'failed { TRY { SET c=##class(%SQL.Statement).%ExecDirect(,"' + check + '") '
+            'IF c.%SQLCODE<0 { SET failed=1 WRITE "MODEL_COLUMN_CHECK_ERROR SettingsSnapshot ",c.%SQLCODE,! } '
+            'ELSE { IF c.%Next() { IF c.%GetData(1)=0 { SET r=##class(%SQL.Statement).%ExecDirect(,"' + ddl + '") '
+            'IF r.%SQLCODE<0 { SET failed=1 WRITE "MODEL_COLUMN_ERROR SettingsSnapshot ",r.%SQLCODE," ",r.%Message,! } } } '
+            'ELSE { SET failed=1 WRITE "MODEL_COLUMN_CHECK_EMPTY SettingsSnapshot",! } } } '
+            'CATCH ex { SET failed=1 WRITE "MODEL_COLUMN_EXCEPTION SettingsSnapshot ",ex.DisplayString(),! } }')
+        commands.append('IF \'failed { SET r=##class(%SQL.Statement).%ExecDirect(,"SELECT SettingsSnapshot FROM SC_Data.TDAGameRun WHERE 1=0") IF r.%SQLCODE<0 { SET failed=1 WRITE "MODEL_COLUMN_VERIFY_ERROR SettingsSnapshot ",r.%SQLCODE,! } }')
+        check = ("SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA='SC_Data' "
+                 "AND TABLE_NAME='TDAGoodsReceiptLine' AND COLUMN_NAME='ShipmentLineID'")
+        ddl = 'ALTER TABLE SC_Data.TDAGoodsReceiptLine ADD ShipmentLineID VARCHAR(256)'
+        commands.append(
+            'IF \'failed { TRY { SET c=##class(%SQL.Statement).%ExecDirect(,"' + check + '") '
+            'IF c.%SQLCODE<0 { SET failed=1 WRITE "MODEL_COLUMN_CHECK_ERROR ShipmentLineID ",c.%SQLCODE,! } '
+            'ELSE { IF c.%Next() { IF c.%GetData(1)=0 { SET r=##class(%SQL.Statement).%ExecDirect(,"' + ddl + '") '
+            'IF r.%SQLCODE<0 { SET failed=1 WRITE "MODEL_COLUMN_ERROR ShipmentLineID ",r.%SQLCODE," ",r.%Message,! } } } '
+            'ELSE { SET failed=1 WRITE "MODEL_COLUMN_CHECK_EMPTY ShipmentLineID",! } } } '
+            'CATCH ex { SET failed=1 WRITE "MODEL_COLUMN_EXCEPTION ShipmentLineID ",ex.DisplayString(),! } }')
+        commands.append('IF \'failed { SET r=##class(%SQL.Statement).%ExecDirect(,"SELECT ShipmentLineID FROM SC_Data.TDAGoodsReceiptLine WHERE 1=0") IF r.%SQLCODE<0 { SET failed=1 WRITE "MODEL_COLUMN_VERIFY_ERROR ShipmentLineID ",r.%SQLCODE,! } }')
         commands.extend(['IF failed { WRITE "TDA_MODELS_FAILED",! } ELSE { WRITE "TDA_MODELS_OK",! }', 'HALT'])
         result = subprocess.run(
             ['docker', 'exec', '-i', os.environ.get('TDA_IRIS_CONTAINER', 'holiday-rush-iris-serveur'),

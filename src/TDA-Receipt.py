@@ -32,6 +32,7 @@ def create(body, username):
                 raise ValueError('each line must be an object')
             product, unit = line.get('productId'), line.get('unit')
             condition, reason, lot = line.get('condition'), line.get('reason'), line.get('lotNumber')
+            shipment_line = line.get('shipmentLineId')
             if not isinstance(product, str) or not product or len(product) > 256 or not _exists('Product', 'uid', product):
                 raise ValueError('unknown productId')
             if not isinstance(unit, str) or not unit or len(unit) > 32 or not _exists('UnitOfMeasure', 'Code', unit):
@@ -42,6 +43,12 @@ def create(body, username):
                 raise ValueError('unknown reason')
             if lot is not None and (not isinstance(lot, str) or len(lot) > 256):
                 raise ValueError('invalid lotNumber')
+            if shipment_line is not None:
+                if not shipment or not isinstance(shipment_line, str) or not shipment_line or len(shipment_line) > 256:
+                    raise ValueError('shipmentLineId requires a valid shipmentId')
+                matching = list(iris.sql.prepare('SELECT productId,unitOfMeasure FROM SC_Data.SupplyShipmentLine WHERE uid=? AND supplyShipmentId=?').execute(shipment_line, shipment))
+                if not matching or matching[0][0] != product or str(matching[0][1] or '').upper() != unit.upper():
+                    raise ValueError('shipment line, product or unit does not match the receipt')
             quantities = [Decimal(str(line.get(name))) for name in ('expected', 'counted', 'accepted', 'rejected')]
             if any(not q.is_finite() or q < 0 or q >= Decimal('1000000000000000') or q.as_tuple().exponent < -3 for q in quantities):
                 raise ValueError('quantities must be non-negative with at most three decimal places')
@@ -50,16 +57,21 @@ def create(body, username):
                 raise ValueError('accepted plus rejected must equal counted')
             if (counted != expected or rejected > 0) and reason is None:
                 raise ValueError('reason is required for a discrepancy or rejected items')
-            lines.append((product, lot, *(str(q) for q in quantities), unit, condition, reason))
+            lines.append((product, lot, *(str(q) for q in quantities), unit, condition, reason, shipment_line))
     except (ValueError, TypeError, InvalidOperation) as exc:
         return json.dumps({'http_status': 400, 'error': str(exc)})
     receipt_id = uuid.uuid4().hex
     iris.sql.exec('START TRANSACTION')
     try:
-        iris.sql.prepare('INSERT INTO SC_Data.TDAGoodsReceipt (ID, SupplierID, ShipmentID, ReceivedAt, OperatorID, StatusCode) VALUES (?, ?, ?, CURRENT_TIMESTAMP, ?, ?)').execute(receipt_id, supplier, shipment, username, 'PENDING')
-        statement = iris.sql.prepare('INSERT INTO SC_Data.TDAGoodsReceiptLine (ID, ReceiptID, ProductID, LotNumber, ExpectedQuantity, CountedQuantity, AcceptedQuantity, RejectedQuantity, UoM, ConditionCode, ReasonCode) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+        if shipment is None:
+            iris.sql.prepare('INSERT INTO SC_Data.TDAGoodsReceipt (ID, SupplierID, ShipmentID, ReceivedAt, OperatorID, StatusCode) VALUES (?, ?, NULL, CURRENT_TIMESTAMP, ?, ?)').execute(receipt_id, supplier, username, 'PENDING')
+        else:
+            iris.sql.prepare('INSERT INTO SC_Data.TDAGoodsReceipt (ID, SupplierID, ShipmentID, ReceivedAt, OperatorID, StatusCode) VALUES (?, ?, ?, CURRENT_TIMESTAMP, ?, ?)').execute(receipt_id, supplier, shipment, username, 'PENDING')
         for line in lines:
-            statement.execute(uuid.uuid4().hex, receipt_id, *line)
+            values = (uuid.uuid4().hex, receipt_id, *line)
+            placeholders = ', '.join('NULL' if value is None else '?' for value in values)
+            statement = iris.sql.prepare('INSERT INTO SC_Data.TDAGoodsReceiptLine (ID, ReceiptID, ProductID, LotNumber, ExpectedQuantity, CountedQuantity, AcceptedQuantity, RejectedQuantity, UoM, ConditionCode, ReasonCode, ShipmentLineID) VALUES (' + placeholders + ')')
+            statement.execute(*(value for value in values if value is not None))
         iris.sql.exec('COMMIT')
     except Exception:
         iris.sql.exec('ROLLBACK')
@@ -74,9 +86,9 @@ def get(receipt_id):
     if not rows:
         return json.dumps({'http_status': 404, 'error': 'Receipt not found'})
     header = rows[0]
-    lines = iris.sql.prepare('SELECT ID, ProductID, LotNumber, ExpectedQuantity, CountedQuantity, AcceptedQuantity, RejectedQuantity, UoM, ConditionCode, ReasonCode FROM SC_Data.TDAGoodsReceiptLine WHERE ReceiptID=? ORDER BY ID').execute(receipt_id)
+    lines = iris.sql.prepare('SELECT ID, ProductID, LotNumber, ExpectedQuantity, CountedQuantity, AcceptedQuantity, RejectedQuantity, UoM, ConditionCode, ReasonCode, ShipmentLineID FROM SC_Data.TDAGoodsReceiptLine WHERE ReceiptID=? ORDER BY ID').execute(receipt_id)
     return json.dumps({'http_status': 200, 'receiptId': receipt_id, 'supplierId': header[0], 'shipmentId': header[1], 'receivedAt': str(header[2]), 'operator': header[3], 'status': header[4], 'availableForStock': False,
-                       'lines': [{'id': row[0], 'productId': row[1], 'lotNumber': row[2], 'expected': str(row[3]), 'counted': str(row[4]), 'accepted': str(row[5]), 'rejected': str(row[6]), 'unit': row[7], 'condition': row[8], 'reason': row[9]} for row in lines]})
+                       'lines': [{'id': row[0], 'productId': row[1], 'lotNumber': row[2], 'expected': str(row[3]), 'counted': str(row[4]), 'accepted': str(row[5]), 'rejected': str(row[6]), 'unit': row[7], 'condition': row[8], 'reason': row[9], 'shipmentLineId': row[10]} for row in lines]})
 
 
 def list_receipts():

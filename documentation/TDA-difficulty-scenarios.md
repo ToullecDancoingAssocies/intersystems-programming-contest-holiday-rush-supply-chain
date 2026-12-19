@@ -1,0 +1,9 @@
+# Provisional difficulty scenarios - task 25
+
+`games/TDA-easy.game`, `games/TDA-hard.game` and `games/TDA-catastrophic.game` are provisional inputs for the existing timed game engine. Each lasts 1,800 real seconds and represents approximately 90 simulated days, with one customer order per simulated day. The simulated hour is 0.833 real seconds, or 19.992 seconds per day, because the current IRIS game-run column stores three decimal places.
+
+All three use the same nominal mean of 10 physical or assortment units per order. The generator samples a normal distribution with initial standard deviations of 1, 3 and 7 units respectively, rounds to whole units and clamps quantities to at least one. Rounding and the lower bound change the realized mean and standard deviation. These are provisional workload inputs, not calibrated evidence of game difficulty. The checked-in files use seeds 101, 202 and 303 so their test inputs remain stable; a random seed is not required for normal play.
+
+`src/TDA-GenerateScenarios.py` can regenerate a file with `python src/TDA-GenerateScenarios.py easy games/TDA-easy.game --seed 101`. The other accepted difficulty names are `hard` and `catastrophic`. `tests/TDA-TestScenarios.py` validates the files and confirms their realized demand spreads increase. The generated inputs refer to the current demonstrator's `DAVOUT`, `PROD-XMAS`, `PROD-FAITH` and `PROD-AID` records; verify them on a new instance.
+
+These files vary customer demand only. Supplier delays, staff absences, carrier behavior, environmental excursions, real operational preparation and profitability are not yet integrated or calibrated. The existing game scoring confirmation is not a physical pickup. Do not claim that these scenarios have been tested end to end or that they are balanced until tasks 6, 7, 9, 12, 18–24 and their dependencies are complete and real games have been assessed. Task 25 remains in progress.
