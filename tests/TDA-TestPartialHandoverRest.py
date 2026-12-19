@@ -101,6 +101,14 @@ class PartialHandoverTests(unittest.TestCase):
                     self.assertEqual(fixture.sql_count("SELECT COUNT(*) FROM SC_Data.SalesOrder WHERE uid='" + order_id + "' AND orderStatus='Delivered'"), 1)
                     self.assertEqual(fixture.sql_count("SELECT COUNT(*) FROM SC_Data.ProductInventory WHERE uid='" + inventory + "' AND quantity=0 AND quantityReserved=0"), 1)
                     self.assertEqual(fixture.sql_count("SELECT COUNT(*) FROM SC_Data.TDAGameOrder WHERE ID='" + order_id + "' AND PickupBy='SIM-CARRIER'"), 1)
+            status, finance = fixture.api.rest_request('GET', '/game-runs/' + run_id + '/financials', token=token)
+            self.assertEqual(status, 200, finance)
+            self.assertTrue(finance['complete'], finance)
+            self.assertEqual(finance['totals']['revenue'], '120.00')
+            self.assertEqual(finance['totals']['goodsSoldCost'], '100.00')
+            self.assertEqual(finance['totals']['carrierCost'], '100.00')
+            self.assertEqual(len(finance['packages']), 2)
+            self.assertIsNotNone(finance['totals']['profit'])
         finally:
             statements = ["UPDATE SC_Data.ProductInventory SET quantity=0,quantityReserved=0 WHERE uid='" + inventory + "'"]
             if run_id:

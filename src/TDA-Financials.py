@@ -164,7 +164,7 @@ def read(run_id, from_date='', to_date=''):
             unknown.add('loss')
         else:
             add(datetime.fromisoformat(event['occurredAt']).date(), 'loss', Decimal(str(event['quantity']))*Decimal(str(event['unitPrice'])))
-    for loss_id, inventory, occurred in query('SELECT uid,inventoryRecordId,CAST(occurredAt AS VARCHAR(40)) FROM SC_Data.InventoryLoss WHERE occurredAt>=CAST(? AS TIMESTAMP) AND occurredAt<=CAST(? AS TIMESTAMP)', start.strftime('%Y-%m-%d %H:%M:%S.%f'), end.strftime('%Y-%m-%d %H:%M:%S.%f')):
+    for loss_id, inventory, occurred in query('SELECT uid,inventoryRecordId,CAST(occurredAt AS VARCHAR(40)) FROM SC_Data.InventoryLoss WHERE occurredAt>=CAST(? AS TIMESTAMP) AND occurredAt<=CAST(? AS TIMESTAMP)', start.strftime('%Y-%m-%d 00:00:00'), end.strftime('%Y-%m-%d %H:%M:%S.%f')):
         if str(inventory) in segment_ids and str(loss_id) not in known_losses:
             incomplete.append('A stock loss is not attributed to this game')
             unknown.add('loss')
