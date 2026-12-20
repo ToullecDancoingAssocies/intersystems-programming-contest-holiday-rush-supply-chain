@@ -1,5 +1,6 @@
 """A multi-line order remains reserved until every package is picked up."""
 from datetime import datetime, timedelta
+from decimal import Decimal
 import importlib.util
 import json
 import os
@@ -20,6 +21,7 @@ class PartialHandoverTests(unittest.TestCase):
     def test_two_visits_complete_only_after_both_order_lines(self):
         suffix = uuid.uuid4().hex
         parent, product, bom, association, inventory = ('TDA-' + kind + '-' + suffix for kind in ('MULTI','MULTIPART','MULTIBOM','MULTIPS','MULTIINV'))
+        loss_inventory, block = 'TDA-MULTILOSS-' + suffix, uuid.uuid4().hex
         fixture.sql_batch([
             "INSERT INTO SC_Data.Product (uid,name,defaultUom) VALUES ('" + parent + "','Multi-line assortment test','EACH')",
             "INSERT INTO SC_Data.Product (uid,name,defaultUom) VALUES ('" + product + "','Multi-line physical test','EACH')",
@@ -30,6 +32,9 @@ class PartialHandoverTests(unittest.TestCase):
             "INSERT INTO SC_Data.BOM (uid,productId,itemId,quantity,unitOfMeasure,isAlternate) VALUES ('" + bom + "','" + parent + "','" + product + "',2,'EACH',0)",
             "INSERT INTO SC_Data.ProductInventory (uid,productId,siteLocationId,locationNumber,quantity,quantityUom,lotNumber,expirationDate,storageDate) VALUES ('" + inventory + "','" + product + "','LOC-WARE-001','A-003',10,'EACH','TEST',CAST('2035-01-01 00:00:00' AS TIMESTAMP),CAST('2026-01-01 00:00:00' AS TIMESTAMP))",
             "INSERT INTO SC_Data.TDAInventoryProvenance (InventoryID,ProductSupplierID,UnitWeightKg,UnitPrice,Currency,Source) VALUES ('" + inventory + "','" + association + "',1,10,'USD','TEST')",
+            "INSERT INTO SC_Data.ProductInventory (uid,productId,siteLocationId,locationNumber,quantity,quantityUom,lotNumber,expirationDate,storageDate) VALUES ('" + loss_inventory + "','" + product + "','LOC-WARE-001','A-003',1,'EACH','LOSS',CAST('2020-01-01 00:00:00' AS TIMESTAMP),CAST('2019-01-01 00:00:00' AS TIMESTAMP))",
+            "INSERT INTO SC_Data.TDAInventoryProvenance (InventoryID,ProductSupplierID,UnitWeightKg,UnitPrice,Currency,Source) VALUES ('" + loss_inventory + "','" + association + "',1,10,'USD','TEST')",
+            "INSERT INTO SC_Data.TDAInventoryBlock (ID,InventoryID,BlockType,Active,Reason,ReadingID,ChangedAt) VALUES ('" + block + "','" + loss_inventory + "','EXPIRATION',1,'EXPIRED',NULL,CURRENT_TIMESTAMP)",
         ])
         token, run_id, order_id = None, None, None
         try:
@@ -71,6 +76,8 @@ class PartialHandoverTests(unittest.TestCase):
                 day += timedelta(days=1)
             fixture.sql_batch(statements)
             attendance_test.move_clock(run, datetime.combine(monday, datetime.min.time()).replace(hour=10))
+            status, loss = fixture.api.rest_request('POST', '/inventory/' + loss_inventory + '/expiration-loss', {'requestId': 'multi-loss-' + suffix, 'runId': run_id, 'asOf': monday.isoformat(), 'quantity': 1}, token)
+            self.assertEqual(status, 201, loss)
             self.assertEqual(fixture.api.rest_request('POST', '/game-runs/' + run_id + '/warehouse-tasks/tick', {}, token)[0], 200)
             status, ready = fixture.api.rest_request('POST', prep, {}, token)
             self.assertEqual(status, 200, ready)
@@ -107,10 +114,17 @@ class PartialHandoverTests(unittest.TestCase):
             self.assertEqual(finance['totals']['revenue'], '120.00')
             self.assertEqual(finance['totals']['goodsSoldCost'], '100.00')
             self.assertEqual(finance['totals']['carrierCost'], '100.00')
+            self.assertEqual(finance['totals']['lossCost'], '10.00')
             self.assertEqual(len(finance['packages']), 2)
+            self.assertEqual(sum(Decimal(item['allocatedCarrierCost']) for item in finance['packages']), Decimal('100.00'))
+            self.assertEqual(sum(Decimal(item['allocatedLossCost']) for item in finance['packages']), Decimal('10.00'))
+            self.assertEqual(sorted(Decimal(item['allocatedLossCost']) for item in finance['packages']), [Decimal('2.00'), Decimal('8.00')])
+            self.assertTrue(all(item['allocatedWeeklyLaborCost'] is not None and item['allocatedProfit'] is not None for item in finance['packages']))
             self.assertIsNotNone(finance['totals']['profit'])
+            self.assertEqual(sum(Decimal(item['allocatedRevenue']) for item in finance['employees']), Decimal('120.00'))
+            self.assertEqual(sum(Decimal(item['allocatedProfit']) for item in finance['employees']), Decimal(finance['totals']['profit']))
         finally:
-            statements = ["UPDATE SC_Data.ProductInventory SET quantity=0,quantityReserved=0 WHERE uid='" + inventory + "'"]
+            statements = ["UPDATE SC_Data.ProductInventory SET quantity=0,quantityReserved=0 WHERE uid IN ('" + inventory + "','" + loss_inventory + "')", "UPDATE SC_Data.TDAInventoryBlock SET Active=0 WHERE ID='" + block + "'"]
             if run_id:
                 statements += ["UPDATE SC_Data.TDAOrderPackage SET Status='CANCELLED' WHERE RunID='" + run_id + "'", "UPDATE SC_Data.TDAWarehouseTask SET Status='CANCELLED' WHERE RunID='" + run_id + "'"]
             if order_id:

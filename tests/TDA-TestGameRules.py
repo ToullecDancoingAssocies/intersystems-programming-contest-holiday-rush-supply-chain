@@ -34,6 +34,16 @@ class GameRulesTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             rules.validate_game(game)
 
+    def test_game_clock_precision_matches_database(self):
+        game = {'game': {'id': 'clock', 'simulatedStart': 'current-date-time',
+                         'realDurationSeconds': 60, 'simulatedHourDurationSeconds': .0004},
+                'events': [{'id': 'sensor', 'type': 'environment_reading', 'sendStep': 0,
+                            'areaId': 'A', 'temperature': 20, 'humidity': 50}]}
+        with self.assertRaises(ValueError):
+            rules.validate_game(game)
+        game['game']['simulatedHourDurationSeconds'] = .833
+        self.assertEqual(rules.validate_game(game), game)
+
     def test_expiration_check_precedes_event_at_simulated_midnight(self):
         game = {'game': {'realDurationSeconds': 20, 'simulatedHourDurationSeconds': 10},
                 'events': [{'id': 'reading', 'type': 'environment_reading', 'sendStep': .5}]}

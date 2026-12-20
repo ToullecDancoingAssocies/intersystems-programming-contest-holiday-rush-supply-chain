@@ -13,6 +13,7 @@ XData UrlMap
   <Route Url="/game-runs/:runId/employees" Method="GET" Call="GameEmployees"/>
   <Route Url="/game-runs/:runId/payroll" Method="GET" Call="GamePayroll"/>
   <Route Url="/game-runs/:runId/financials" Method="GET" Call="GameFinancials"/>
+  <Route Url="/game-runs/:runId/profitability/check" Method="POST" Call="CheckProfitability"/>
   <Route Url="/game-runs/:runId/employees/:employeeId/shifts/:workDate" Method="GET" Call="GetEmployeeShift"/>
   <Route Url="/game-runs/:runId/employees/:employeeId/shifts/:workDate" Method="PUT" Call="PutEmployeeShift"/>
   <Route Url="/game-runs/:runId/attendance/:workDate" Method="GET" Call="GetAttendance"/>
@@ -341,6 +342,36 @@ ClassMethod GameEmployees(runId As %String) As %Status
     Quit ..GameRequest("employees",runId,"")
 }
 
+ClassMethod CheckProfitability(runId As %String) As %Status
+{
+    Set %response.ContentType="application/json"
+    If '$SYSTEM.Security.Check("TDA_API","USE") {
+        Set %response.Status=403
+        Write {"error":"Access denied"}.%ToJSON()
+        Quit $$$OK
+    }
+    Try {
+        Set output=##class(%DynamicObject).%FromJSON(..ProfitabilityCheckPython(runId))
+        Set %response.Status=output.%Get("http_status")
+        Do output.%Remove("http_status")
+        Write output.%ToJSON()
+    } Catch ex {
+        Set %response.Status=500
+        Write {"error":"Profitability comparison failed"}.%ToJSON()
+    }
+    Quit $$$OK
+}
+
+ClassMethod ProfitabilityCheckPython(runId As %String) As %String [ Language = python ]
+{
+    import importlib.util
+    import json
+    spec = importlib.util.spec_from_file_location('tda_profit_check', '/opt/tda-python/TDA-ProfitabilityCheck.py')
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return json.dumps(module.process(runId))
+}
+
 ClassMethod GameFinancials(runId As %String) As %Status
 {
     Set %response.ContentType="application/json"
@@ -368,7 +399,7 @@ ClassMethod FinancialsPython(runId As %String, fromDate As %String, toDate As %S
     spec = importlib.util.spec_from_file_location('tda_financials', '/opt/tda-python/TDA-Financials.py')
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    return json.dumps(module.read(runId, fromDate, toDate))
+    return json.dumps(module.read_consistent(runId, fromDate, toDate))
 }
 
 ClassMethod GamePayroll(runId As %String) As %Status

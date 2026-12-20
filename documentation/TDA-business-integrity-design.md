@@ -1,5 +1,11 @@
 # Business integrity and constraints - task 1.17
 
+## Current implementation update - 20 December 2026
+
+The original design review below is historical; where it describes an unimplemented workflow, the current English guide and `TDA-profitability-design.md` take precedence. Supported receiving, sample return, preparation, physical partial handover, game snapshots and financial reporting have since been implemented and exercised against IRIS. Task 36 inspected the historical game-order orphans; see `TDA-legacy-game-order-review.md`. The review does not establish that all database relationships or exceptional workflows are enforced. In particular, tasks 34, 37 and 42 remain open for broader SCO reference checks, native cell semantics and shared-stock clock integrity.
+
+A read-only local check on 20 December found zero non-null inventory product references without a product, zero non-null inventory site references without a location, zero non-null sales-line product references without a product, and zero populated inventory cell IDs absent from `TDAStorageCell`. These checks include test data and cover only the named relationships; they neither establish that nullable references are present nor prove native SCO semantics or ongoing enforcement.
+
 ## Scope and evidence
 
 This document defines the constraints required by the warehouse model and identifies their current enforcement. It does not deploy constraints, repair data or prove that every API enforces every rule. The [SCO integrity review](TDA-SCO-integrity-review.md) records the local IRIS metadata inspection and two rolled-back negative insert tests on 19 December 2026. Other foreign keys were not individually tested. The canonical SCO instance was not inspected.

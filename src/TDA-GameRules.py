@@ -1,6 +1,7 @@
 """Validation and scoring rules for timed .game simulations."""
 import json
 import math
+from decimal import Decimal
 from pathlib import Path
 
 
@@ -28,6 +29,8 @@ def validate_game(data):
         raise ValueError('only simulatedStart current-date-time is supported')
     duration = _number(game.get('realDurationSeconds'), 'realDurationSeconds', strict=True)
     speed = _number(game.get('simulatedHourDurationSeconds'), 'simulatedHourDurationSeconds', strict=True)
+    if any(value > 604800 or Decimal(str(value)).quantize(Decimal('.001')) != Decimal(str(value)) for value in (duration, speed)):
+        raise ValueError('game duration and simulated hour must be at most 604800 seconds with at most three decimal places')
     events = data.get('events')
     if not isinstance(events, list) or not events:
         raise ValueError('events must be a non-empty array')

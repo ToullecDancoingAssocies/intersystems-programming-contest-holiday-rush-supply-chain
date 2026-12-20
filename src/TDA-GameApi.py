@@ -27,8 +27,14 @@ def handle(action, run_id, order_id, payload, user):
             duration, speed = float(data['durationSeconds']), float(data['hourSeconds'])
             if not isinstance(game, str) or not game or len(game) > 128 or not (math.isfinite(duration) and math.isfinite(speed) and 0 < duration <= 604800 and 0 < speed <= 604800):
                 raise ValueError('Invalid game settings')
+            if any(Decimal(str(value)).quantize(Decimal('.001')) != Decimal(str(value)) for value in (duration, speed)):
+                raise ValueError('Game duration and simulated hour must use at most three decimal places')
             run_id = uuid.uuid4().hex
             now = round(time.time(), 3)
+            try:
+                datetime.fromtimestamp(now) + timedelta(hours=duration / speed)
+            except OverflowError as exc:
+                raise ValueError('Simulated game end exceeds the supported calendar') from exc
             spec = importlib.util.spec_from_file_location('tda_settings', '/opt/tda-python/TDA-WarehouseSettings.py')
             settings = importlib.util.module_from_spec(spec)
             spec.loader.exec_module(settings)
@@ -47,6 +53,8 @@ def handle(action, run_id, order_id, payload, user):
                 storage = importlib.util.module_from_spec(storage_spec)
                 storage_spec.loader.exec_module(storage)
                 storage.initialize(run_id, snapshot, datetime.fromtimestamp(now).strftime('%Y-%m-%d %H:%M:%S.%f'))
+                storage_id = uuid.uuid5(uuid.NAMESPACE_URL, 'tda-storage-policy:' + run_id).hex
+                query('INSERT INTO SC_Data.TDASimulationEvent (ID,RunID,EventType,ScheduledAt,Status,Payload) VALUES (?,?,?,CAST(? AS TIMESTAMP),?,?)', storage_id, run_id, 'STORAGE_POLICY', datetime.fromtimestamp(now).strftime('%Y-%m-%d %H:%M:%S.%f'), 'ACTIVE', '{}')
                 # Freeze each supplier association once for the life of this game.
                 references = query('SELECT ps.uid,ps.productId,ps.supplierId,ps.leadTime,ps.leadTimeUnit,ps.unitPrice,ps.currency,ps.unitOfMeasure,w.UnitWeightKg FROM SC_Data.ProductSupplier ps LEFT JOIN SC_Data.TDAProductSupplierWeight w ON w.ProductSupplierID=ps.uid ORDER BY ps.uid')
                 for assoc, product, supplier, lead, lead_unit, price, currency, unit, weight in references:

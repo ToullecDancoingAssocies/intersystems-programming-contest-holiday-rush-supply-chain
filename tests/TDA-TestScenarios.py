@@ -12,7 +12,7 @@ spec.loader.exec_module(rules)
 
 class ScenarioTests(unittest.TestCase):
     def test_scenarios_have_increasing_demand_variation(self):
-        spreads, temperatures, humidities = [], [], []
+        spreads, temperatures, humidities, excursions = [], [], [], []
         for difficulty in ('easy', 'hard', 'catastrophic'):
             game = rules.load_game(ROOT / 'games' / ('TDA-' + difficulty + '.game'))
             orders = [event for event in game['events'] if event['type'] == 'customer_order']
@@ -22,6 +22,7 @@ class ScenarioTests(unittest.TestCase):
             self.assertEqual({event['areaId'] for event in readings}, {'A', 'B'})
             temperatures.append(statistics.pstdev(event['temperature'] for event in readings))
             humidities.append(statistics.pstdev(event['humidity'] for event in readings))
+            excursions.append(sum(not (16 <= event['temperature'] <= 24 and 40 <= event['humidity'] <= 60) for event in readings))
             self.assertEqual(game['game']['realDurationSeconds'], 1800)
             self.assertAlmostEqual(game['game']['simulatedHourDurationSeconds'] * 24, 20, delta=0.01)
             quantities = [event['lines'][0]['quantity'] for event in orders]
@@ -33,6 +34,8 @@ class ScenarioTests(unittest.TestCase):
         self.assertLess(temperatures[1], temperatures[2])
         self.assertLess(humidities[0], humidities[1])
         self.assertLess(humidities[1], humidities[2])
+        self.assertLess(excursions[0], excursions[1])
+        self.assertLess(excursions[1], excursions[2])
 
 
 if __name__ == '__main__':

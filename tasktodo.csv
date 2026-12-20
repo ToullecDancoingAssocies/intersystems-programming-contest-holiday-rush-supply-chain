@@ -40,15 +40,16 @@
 38,Fait,Préparer le stock initial par cellule,Définir et vérifier la répartition du stock initial ainsi que les lots et dates de péremption manquants avant tout chargement ou modification.,Back
 39,Fait,Corriger la libération prématurée des réservations,Empêcher une confirmation de score sans sortie physique de libérer les réservations lors du rapprochement ; raccorder la livraison opérationnelle et vérifier la cohérence du stock.,Back
 40,Fait,Renseigner les prix et poids fournisseurs,"Définir et renseigner les prix, devises et poids par couple article-fournisseur ; conserver les valeurs utilisées pour chaque achat et chaque partie.",Back
+21,Fait,Gérer les alertes de rentabilité,Comparer les résultats successifs de l'entrepôt et des salariés et signaler les baisses à Sam.,Back
+41,Fait,Préciser les règles des échantillons,"Définir l’arrondi en cas d’égalité et le devenir des 2 % prélevés en réception, puis vérifier leur traitement dans les stocks et les coûts.",Back
+24,Fait,Jouer une partie complète,Exécuter et vérifier un parcours complet de la commande client à l'enlèvement et au calcul du résultat.,Back
+20,Fait,Calculer les coûts et la rentabilité,"Calculer revenus, achats, main-d'œuvre, stockage, transport et pertes par colis et période.",Back
+36,Fait,Examiner les liens de commandes de jeu,Examiner les anciens liens TDAGameOrder sans commande SCO correspondante et définir leur traitement sans suppression ni migration automatique.,Back
 2,En cours,Paramétrer chaque partie,Calibrer les paramètres manquants et figer une configuration cohérente au démarrage de chaque partie.,Back
 6,En cours,Simuler les absences,Calibrer la probabilité d'absence et simuler sa survenue et sa durée selon les règles convenues.,Back
-20,En cours,Calculer les coûts et la rentabilité,"Calculer revenus, achats, main-d'œuvre, stockage, transport et pertes par colis et période.",Back
 22,En cours,Compléter le moteur de simulation,Relier l'horloge de jeu aux événements et aux acteurs externes en respectant les limites de partie.,Back
 23,En cours,Valider les API et les données,Tester les flux réels par REST et vérifier leurs effets en SQL dans IRIS.,Back
 25,En cours,Définir les scénarios de difficulté,"Définir et tester les scénarios facile, difficile et catastrophique avec des variations croissantes.",Back
-41,En cours,Préciser les règles des échantillons,"Définir l’arrondi en cas d’égalité et le devenir des 2 % prélevés en réception, puis vérifier leur traitement dans les stocks et les coûts.",Back
-21,À faire,Gérer les alertes de rentabilité,Comparer les résultats successifs de l'entrepôt et des salariés et signaler les baisses à Sam.,Back
-24,À faire,Jouer une partie complète,Exécuter et vérifier un parcours complet de la commande client à l'enlèvement et au calcul du résultat.,Back
 27,À faire,Créer le tableau de bord de Sam,"Présenter les commandes, les stocks, les alertes et les indicateurs utiles au pilotage.",Front
 28,À faire,Afficher l'historique,Permettre à Sam de choisir le nombre d'années et de comparer les données hebdomadaires.,Front
 29,À faire,Saisir les prévisions et commandes fournisseurs,"Permettre la saisie des articles, quantités, fournisseurs et dates de commande simulées.",Front
@@ -56,6 +57,5 @@
 31,À faire,Traiter les alertes et décisions,"Afficher les ruptures, conditions de stockage, péremptions et décisions nécessitant une intervention de Sam.",Front
 32,À faire,Afficher les résultats de la partie,"Présenter le score et la rentabilité par colis, période, entrepôt et salarié.",Front
 34,À faire,Contrôler les références SCO,Valider les références et les règles métier non garanties par les clés SCO configurées avec NoCheck et traiter les données incohérentes.,Back
-36,À faire,Examiner les liens de commandes de jeu,Examiner les anciens liens TDAGameOrder sans commande SCO correspondante et définir leur traitement sans suppression ni migration automatique.,Back
 37,À faire,Valider le lien SCO vers les cellules,Vérifier la compatibilité de ProductInventory.locationNumber avec les usages natifs SCO et implémenter le lien vers les cellules sans dupliquer le stock.,Back
 42,À faire,Fiabiliser l’horloge des blocages,"Valider les dates et heures simulées par rapport à la partie, empêcher les retours temporels incohérents et définir le comportement des parties simultanées partageant le stock.",Back

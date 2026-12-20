@@ -6,4 +6,14 @@ All three use the same nominal mean of 10 physical or assortment units per order
 
 `src/TDA-GenerateScenarios.py` can regenerate a file with `python src/TDA-GenerateScenarios.py easy games/TDA-easy.game --seed 101`. The other accepted difficulty names are `hard` and `catastrophic`. `tests/TDA-TestScenarios.py` validates the files and confirms their realized demand spreads increase. The generated inputs refer to the current demonstrator's `DAVOUT`, `PROD-XMAS`, `PROD-FAITH` and `PROD-AID` records; verify them on a new instance.
 
-The files vary customer demand and contain simulated indoor readings in A and B every six hours. Temperature and humidity standard deviations increase with difficulty; readings are clamped to valid humidity bounds. The supplier and carrier actors and staff absence draws are partially integrated, but their distributions are not calibrated by difficulty. Real operational preparation is integrated; profitability and full-game calibration remain incomplete. The existing game scoring confirmation is not a physical pickup. Do not claim that these scenarios have been tested end to end or that they are balanced until tasks 6, 7, 9, 13 and 18–24 and their dependencies are complete and real games have been assessed. Task 25 remains in progress.
+The files vary customer demand and contain simulated indoor readings in A and B every six hours. Temperature and humidity standard deviations increase with difficulty; readings are clamped to valid humidity bounds. The supplier, carrier, attendance, preparation and profitability flows are integrated for supported cases. A short isolated end-to-end game has passed, but the three full 90-day scenarios have not been played and balanced end to end. Task 25 remains in progress.
+
+For the checked-in seeds, the following descriptive figures use the default 16-24 C and 40-60% limits. They describe the input readings, not the number of incidents or expected losses: one reading can affect multiple lots, and product policies may differ.
+
+| Scenario | Mean order units | Order standard deviation | Temperature standard deviation | Humidity standard deviation | Out-of-range readings |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Easy | 10.09 | 1.03 | 0.50 C | 1.99 points | 0 / 720 |
+| Hard | 10.00 | 3.10 | 2.01 C | 7.11 points | 149 / 720 |
+| Catastrophic | 11.90 | 7.45 | 5.13 C | 14.64 points | 511 / 720 |
+
+The greater-than-nominal catastrophic mean results from rounding and clamping negative draws. In particular, the high number of excursions could generate substantial quarantine and work; it is not evidence that the game is playable. Do not run these full scenarios against shared demonstration stock: their area-wide readings and advancing expiration checks change operational inventory. Use an isolated IRIS database with representative reference data, then measure throughput, backlog, stock, employee workload, alerts, profit and score across multiple seeds before setting difficulty or absence parameters.

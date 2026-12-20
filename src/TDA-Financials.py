@@ -53,12 +53,17 @@ def read(run_id, from_date='', to_date=''):
         return {'http_status': 400, 'error': 'Period does not overlap the elapsed game'}
     incomplete = []
     unknown = set()
+    storage_policy = uuid.uuid5(uuid.NAMESPACE_URL, 'tda-storage-policy:' + str(run_id)).hex
+    if not query("SELECT ID FROM SC_Data.TDASimulationEvent WHERE ID=? AND RunID=? AND EventType='STORAGE_POLICY' AND Status='ACTIVE'", storage_policy, run_id):
+        incomplete.append('Game predates storage tracking')
+        unknown.add('storage')
     daily = {}
     def add(day, key, value):
         daily.setdefault(day, {}).setdefault(key, Decimal(0))
         daily[day][key] += value
     segments = query('SELECT InventoryID,Quantity,UnitWeightKg,RateUSDPerKgHour,CAST(StartedAt AS VARCHAR(40)),CAST(EndedAt AS VARCHAR(40)),EndReason,TargetID FROM SC_Data.TDAStorageSegment WHERE RunID=?', run_id)
-    open_quantities, segment_ids, storage_by_package = {}, set(), {}
+    open_quantities, segment_ids, storage_by_package, direct_storage_by_day = {}, set(), {}, {}
+    eligible_storage_targets = {str(row[0]) for row in query("SELECT ID FROM SC_Data.TDAOrderPackage WHERE RunID=? AND Status IN ('READY','SHIPPED')", run_id)}
     for inventory, quantity, weight, rate, started, ended, reason, target in segments:
         inventory = str(inventory)
         segment_ids.add(inventory)
@@ -76,8 +81,9 @@ def read(run_id, from_date='', to_date=''):
             boundary = min(finish, datetime.combine(cursor.date()+timedelta(days=1), day_time.min))
             value = seconds_between(cursor, boundary)/Decimal(3600)*quantity*weight*rate
             add(cursor.date(), 'storage', value)
-            if reason == 'PREPARATION' and target:
+            if reason == 'PREPARATION' and target and str(target) in eligible_storage_targets:
                 storage_by_package[str(target)] = storage_by_package.get(str(target), Decimal(0)) + value
+                direct_storage_by_day[cursor.date()] = direct_storage_by_day.get(cursor.date(), Decimal(0)) + value
             cursor = boundary
     issues = query("SELECT ID,Payload FROM SC_Data.TDASimulationEvent WHERE RunID=? AND EventType='STORAGE_ISSUE' AND Status='OPEN'", run_id)
     if issues:
@@ -106,7 +112,7 @@ def read(run_id, from_date='', to_date=''):
             incomplete.append('A shipped package lacks a USD purchase cost')
             unknown.add('goodsSold')
         else:
-            purchase = sum((Decimal(str(qty))*Decimal(str(price)) for qty, price, _ in costs), Decimal(0))
+            purchase = sum((Decimal(str(qty))*Decimal(str(price)) for qty, price, _ in costs), Decimal(0)).quantize(CENT, rounding=ROUND_HALF_UP)
             add(picked.date(), 'goodsSold', purchase)
         if not sales or any(value in (None, '') or currency != 'USD' for value, currency in sales):
             revenue = None
@@ -154,7 +160,7 @@ def read(run_id, from_date='', to_date=''):
                 incomplete.append('An environmental loss lacks a USD purchase cost')
                 unknown.add('loss')
             else:
-                add(datetime.fromisoformat(event['inspectionCompletedAt']).date(), 'loss', Decimal(count)*Decimal(str(event['unitPrice'])))
+                add(datetime.fromisoformat(event['inspectionCompletedAt']).date(), 'loss', (Decimal(count)*Decimal(str(event['unitPrice']))).quantize(CENT, rounding=ROUND_HALF_UP))
     scoped_losses = query("SELECT Payload FROM SC_Data.TDASimulationEvent WHERE RunID=? AND EventType='EXPIRATION_LOSS' AND Status='COMPLETED'", run_id)
     for (raw,) in scoped_losses:
         event = json.loads(str(raw))
@@ -163,7 +169,7 @@ def read(run_id, from_date='', to_date=''):
             incomplete.append('An expiration loss lacks a USD purchase cost')
             unknown.add('loss')
         else:
-            add(datetime.fromisoformat(event['occurredAt']).date(), 'loss', Decimal(str(event['quantity']))*Decimal(str(event['unitPrice'])))
+            add(datetime.fromisoformat(event['occurredAt']).date(), 'loss', (Decimal(str(event['quantity']))*Decimal(str(event['unitPrice']))).quantize(CENT, rounding=ROUND_HALF_UP))
     for loss_id, inventory, occurred in query('SELECT uid,inventoryRecordId,CAST(occurredAt AS VARCHAR(40)) FROM SC_Data.InventoryLoss WHERE occurredAt>=CAST(? AS TIMESTAMP) AND occurredAt<=CAST(? AS TIMESTAMP)', start.strftime('%Y-%m-%d 00:00:00'), end.strftime('%Y-%m-%d %H:%M:%S.%f')):
         if str(inventory) in segment_ids and str(loss_id) not in known_losses:
             incomplete.append('A stock loss is not attributed to this game')
@@ -178,17 +184,82 @@ def read(run_id, from_date='', to_date=''):
         for employee in employees:
             for day in employee['days']:
                 add(date.fromisoformat(day['workDate']), 'labor', Decimal(day['accruedPay']))
-    selected = {key: sum((values.get(key, Decimal(0)) for day, values in daily.items() if first <= day <= last), Decimal(0)) for key in ('revenue','goodsSold','loss','labor','storage','carrier')}
+    selected = {key: sum((values.get(key, Decimal(0)) for day, values in daily.items() if first <= day <= last), Decimal(0)).quantize(CENT, rounding=ROUND_HALF_UP) for key in ('revenue','goodsSold','loss','labor','storage','carrier')}
+    # Allocate each week's paid labor to packages actually delivered that week.
+    weekly_pay = {}
+    employee_period = []
+    for employee in employees:
+        period_hours = period_pay = Decimal(0)
+        for entry in employee['days']:
+            work_day = date.fromisoformat(entry['workDate'])
+            week = work_day.isocalendar()[:2]
+            weekly_pay[week] = weekly_pay.get(week, Decimal(0)) + Decimal(entry['accruedPay'])
+            if first <= work_day <= last:
+                period_hours += Decimal(entry['regularHours']) + Decimal(entry['overtimeHours'])
+                period_pay += Decimal(entry['accruedPay'])
+        employee_period.append({'employeeId': employee['employeeId'], 'name': employee['name'], 'paidHours': period_hours, 'pay': period_pay})
+    weekly_packages = {}
+    for item in packages.values():
+        week = item['pickedAt'].date().isocalendar()[:2]
+        weekly_packages.setdefault(week, []).append(item)
+    labor_by_package, shared_storage_by_package, loss_by_package = {}, {}, {}
+    weekly_storage, weekly_direct, weekly_loss = {}, {}, {}
+    for work_day, values in daily.items():
+        week = work_day.isocalendar()[:2]
+        weekly_storage[week] = weekly_storage.get(week, Decimal(0)) + values.get('storage', Decimal(0))
+        weekly_loss[week] = weekly_loss.get(week, Decimal(0)) + values.get('loss', Decimal(0))
+    for work_day, value in direct_storage_by_day.items():
+        week = work_day.isocalendar()[:2]
+        weekly_direct[week] = weekly_direct.get(week, Decimal(0)) + value
+    for week, items in weekly_packages.items():
+        weights = [(item['packageId'], item['weight']) for item in items]
+        if 'labor' not in unknown:
+            labor_by_package.update(rules.allocate_amount(weekly_pay.get(week, Decimal(0)), weights))
+        if 'storage' not in unknown:
+            shared = weekly_storage.get(week, Decimal(0)) - weekly_direct.get(week, Decimal(0))
+            if shared < 0:
+                raise ValueError('Direct storage allocation exceeds total storage')
+            shared_storage_by_package.update(rules.allocate_amount(shared, weights))
+        if 'loss' not in unknown:
+            loss_by_package.update(rules.allocate_amount(weekly_loss.get(week, Decimal(0)), weights))
     # A missing monetary value means the total and profit are unknown, not zero.
     selected_packages = [p for p in packages.values() if first <= p['pickedAt'].date() <= last]
     result_packages = []
     for item in sorted(selected_packages, key=lambda x: (x['pickedAt'], x['packageId'])):
+        labor = labor_by_package.get(item['packageId'])
+        shared_storage = shared_storage_by_package.get(item['packageId'])
+        allocated_loss = loss_by_package.get(item['packageId'])
+        package_profit = None
+        if item['revenue'] is not None and item['purchase'] is not None and labor is not None and shared_storage is not None and allocated_loss is not None and 'storage' not in unknown and 'carrier' not in unknown:
+            package_profit = item['revenue'] - item['purchase'] - item['storage'].quantize(CENT, rounding=ROUND_HALF_UP) - shared_storage - allocated_loss - item['carrier'] - labor
         result_packages.append({'packageId': item['packageId'], 'orderId': item['orderId'], 'pickedAt': item['pickedAt'].strftime('%Y-%m-%d %H:%M:%S'),
                                 'weightKg': str(item['weight']), 'revenue': None if item['revenue'] is None else amount(item['revenue']),
                                 'goodsSoldCost': None if item['purchase'] is None else amount(item['purchase']),
-                                'directStorageCost': amount(item['storage']), 'allocatedCarrierCost': amount(item['carrier'])})
+                                'directStorageCost': None if 'storage' in unknown else amount(item['storage']),
+                                'allocatedSharedStorageCost': None if shared_storage is None else amount(shared_storage),
+                                'allocatedLossCost': None if allocated_loss is None else amount(allocated_loss),
+                                'allocatedCarrierCost': None if 'carrier' in unknown else amount(item['carrier']),
+                                'allocatedWeeklyLaborCost': None if labor is None else amount(labor),
+                                'allocatedProfit': None if package_profit is None else amount(package_profit)})
     expense = sum((selected[key] for key in ('goodsSold','loss','labor','storage','carrier')), Decimal(0))
     complete = not incomplete
+    # Allocate warehouse revenue and non-labor costs by each employee's paid hours.
+    result_employees = []
+    nonlabor = sum((selected[key] for key in ('goodsSold','loss','storage','carrier')), Decimal(0))
+    hours = [(employee['employeeId'], employee['paidHours']) for employee in employee_period]
+    if complete and sum((value for _, value in hours), Decimal(0)) > 0:
+        revenue_shares = rules.allocate_amount(selected['revenue'], hours)
+        nonlabor_shares = rules.allocate_amount(nonlabor, hours)
+    else:
+        revenue_shares = nonlabor_shares = {}
+    for employee in employee_period:
+        key = employee['employeeId']
+        revenue_share, nonlabor_share = revenue_shares.get(key), nonlabor_shares.get(key)
+        result_employees.append({'employeeId': key, 'name': employee['name'], 'paidHours': str(employee['paidHours']),
+                                 'pay': amount(employee['pay']),
+                                 'allocatedRevenue': None if revenue_share is None else amount(revenue_share),
+                                 'allocatedNonLaborCost': None if nonlabor_share is None else amount(nonlabor_share),
+                                 'allocatedProfit': None if revenue_share is None or nonlabor_share is None else amount(revenue_share - nonlabor_share - employee['pay'])})
     return {'http_status': 200, 'runId': run_id, 'fromDate': first.isoformat(), 'toDate': last.isoformat(),
             'asOf': end.strftime('%Y-%m-%d %H:%M:%S'), 'currency': 'USD', 'complete': complete,
             'incompleteReasons': sorted(set(incomplete)),
@@ -200,4 +271,26 @@ def read(run_id, from_date='', to_date=''):
                        'carrierCost': None if 'carrier' in unknown else amount(selected['carrier']),
                        'totalCost': amount(expense) if complete else None,
                        'profit': amount(selected['revenue']-expense) if complete else None},
-            'packages': result_packages}
+            'packages': result_packages, 'employees': result_employees,
+            'allocationNotes': ['Weekly labor is allocated by delivered package weight; the current week can change.',
+                                'Direct storage follows each package; other storage and losses in a delivery week are allocated by delivered weight. Weeks with no delivery remain warehouse costs.',
+                                'Employee results allocate period revenue and non-labor costs by paid hours.']}
+
+
+def read_consistent(run_id, from_date='', to_date=''):
+    """Use the same run and stock locks as operational financial mutations."""
+    iris.sql.exec('START TRANSACTION')
+    try:
+        if not query('SELECT ID FROM SC_Data.TDAGameRun WHERE ID=?', run_id):
+            iris.sql.exec('ROLLBACK')
+            return {'http_status': 404, 'error': 'Game run not found'}
+        query('UPDATE SC_Data.TDAGameRun SET GameID=GameID WHERE ID=?', run_id)
+        if not query("SELECT ID FROM SC_Data.TDAReservationControl WHERE ID='GLOBAL'"):
+            query("INSERT INTO SC_Data.TDAReservationControl (ID,Revision) VALUES ('GLOBAL',0)")
+        query("UPDATE SC_Data.TDAReservationControl SET Revision=Revision+1 WHERE ID='GLOBAL'")
+        result = read(run_id, from_date, to_date)
+        iris.sql.exec('COMMIT')
+        return result
+    except Exception:
+        iris.sql.exec('ROLLBACK')
+        raise

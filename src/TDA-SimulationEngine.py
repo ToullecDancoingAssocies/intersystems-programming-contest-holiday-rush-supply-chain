@@ -143,6 +143,7 @@ def main():
     parser.add_argument('game', help='Path to a JSON .game file')
     parser.add_argument('--base-url', default=os.environ.get('TDA_TEST_BASE_URL', 'http://localhost:54774/api/compass/v1'))
     parser.add_argument('--user', default=os.environ.get('TDA_TEST_USER', 'TDA'))
+    parser.add_argument('--expiration-inventory-id', help='Limit expiration checks to one inventory row for isolated test runs')
     args = parser.parse_args()
     game = rules.load_game(args.game)
     base = args.base_url.rstrip('/')
@@ -164,12 +165,21 @@ def main():
         target = start + step * speed
         wait_with_supplier_dispatch(target, base, run_id, token)
         if kind == 'expiration':
-            result = request(base, 'POST', '/inventory/expiration-check', {'asOf': payload}, token)
+            expiration = {'asOf': payload}
+            if args.expiration_inventory_id:
+                expiration['inventoryId'] = args.expiration_inventory_id
+            result = request(base, 'POST', '/inventory/expiration-check', expiration, token)
             print(f"Expiration check {payload}: newBlocks={result['newBlocks']}", flush=True)
+            comparison = request(base, 'POST', f'/game-runs/{run_id}/profitability/check', {}, token)
+            if comparison['alertsCreated']:
+                print(f"Profitability alerts: {comparison['alertsCreated']}", flush=True)
         elif kind == 'attendance':
             result = request(base, 'POST', f"/game-runs/{run_id}/attendance/{payload['workDate']}/{payload['team']}", {}, token)
             absent = sum(employee['status'] == 'ABSENT' for employee in result['employees'])
             print(f"Attendance team {payload['team']} on {payload['workDate']}: absent={absent}", flush=True)
+            comparison = request(base, 'POST', f'/game-runs/{run_id}/profitability/check', {}, token)
+            if comparison['alertsCreated']:
+                print(f"Profitability alerts: {comparison['alertsCreated']}", flush=True)
         elif kind == 'carrier-warning':
             result = request(base, 'POST', f'/game-runs/{run_id}/carrier-requests/daily-warning/{payload}', {}, token)
             if result['alertCreated']:

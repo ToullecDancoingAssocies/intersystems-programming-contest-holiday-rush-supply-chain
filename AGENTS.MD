@@ -1,5 +1,13 @@
 # Objectif du dépôt
 
+## Current continuation - 20 December 2026
+
+- Read the current working-state section at the top of `REPRISECONTEXT.MD`; it supersedes older status descriptions below. Continue autonomously toward backend task 26, with the contest deadline at 05:00 Europe/Paris.
+- `tasktodo.csv` has the status in column B and is sorted by status. Preserve that order and use the column header instead of assuming status is the last field.
+- The backend now implements supported receiving, environmental inspection/repair, line-level package preparation and physical carrier handover. Financial reporting, storage attribution and profitability decline alerts are implemented with incomplete-data checks; an isolated short end-to-end game passed; broader reconciliation, 90-day scenario validation, calibrated difficulty and the React front remain incomplete.
+- The initial stock, supplier weights/prices, product sale prices and indoor policies are explicitly authorized fictional demonstrator data. Reproducible preparation is `deploiement/TDA-PrepareDemoData.ps1`; activate production-based import separately with `deploiement/TDA-ConfigureImportProduction.ps1`. Area-wide environmental tests must not be run against the shared stock.
+- Keep all new user-facing documentation in English. Maintain concise progress updates in French and report the task slope only in the user-requested form.
+
 ## Task progress tracking
 
 - After completing a task, update its status in `tasktodo.csv` and append a checkpoint to `TDA-task-progress.csv` after accounting for any tasks added, reopened or split. Report the task slope to the user: positive when the number of open tasks increases, zero when it stays constant, and negative when it decreases. Include the current open count and its change.

@@ -94,6 +94,7 @@ class InboundFlowTests(unittest.TestCase):
             manual = {'supplierId': 'ARSENAL', 'shipmentId': arrival['shipmentId'], 'lines': [{'productId': product, 'unit': 'EACH', 'expected': 1, 'counted': 1, 'accepted': 1, 'rejected': 0, 'condition': 'GOOD'}]}
             self.assertEqual(fixture.api.rest_request('POST', '/receipts', manual, token)[0], 409)
             self.assertEqual(fixture.sql_count("SELECT COALESCE(SUM(i.quantity),0) FROM SC_Data.ProductInventory i JOIN SC_Data.TDAStorageCell c ON c.ID=i.locationNumber WHERE i.productId='" + product + "' AND c.AreaID='SAMPLE'"), 1)
+            self.assertEqual(fixture.sql_count("SELECT COUNT(*) FROM SC_Data.TDAStorageSegment s JOIN SC_Data.ProductInventory i ON i.uid=s.InventoryID WHERE s.RunID='" + run_id + "' AND i.productId='" + product + "'"), 0)
             self.assertEqual(fixture.sql_count("SELECT COALESCE(SUM(i.quantity),0) FROM SC_Data.ProductInventory i JOIN SC_Data.TDAStorageCell c ON c.ID=i.locationNumber WHERE i.productId='" + product + "' AND c.AreaID IN ('A','B')"), 0)
             self.assertEqual(fixture.api.rest_request('POST', path, {}, token)[1]['processed'], 0)
             if probability == '1':
@@ -110,6 +111,7 @@ class InboundFlowTests(unittest.TestCase):
             self.assertEqual(placed['stage'], 'COMPLETE')
             self.assertEqual(fixture.sql_count("SELECT COALESCE(SUM(i.quantity),0) FROM SC_Data.ProductInventory i JOIN SC_Data.TDAStorageCell c ON c.ID=i.locationNumber WHERE i.productId='" + product + "' AND c.AreaID IN ('A','B')"), 50)
             self.assertEqual(fixture.sql_count("SELECT COALESCE(SUM(i.quantity),0) FROM SC_Data.ProductInventory i JOIN SC_Data.TDAStorageCell c ON c.ID=i.locationNumber WHERE i.productId='" + product + "' AND c.AreaID='SAMPLE'"), 0)
+            self.assertEqual(fixture.sql_count("SELECT COALESCE(SUM(s.Quantity),0) FROM SC_Data.TDAStorageSegment s JOIN SC_Data.ProductInventory i ON i.uid=s.InventoryID WHERE s.RunID='" + run_id + "' AND i.productId='" + product + "' AND s.EndedAt IS NULL"), 50)
             self.assertEqual(fixture.sql_count("SELECT COUNT(*) FROM SC_Data.TDAGoodsReceipt WHERE ID='" + checked['receiptId'] + "' AND StatusCode='COMPLETE'"), 1)
             self.assertEqual(fixture.api.rest_request('POST', path, {}, token)[1]['processed'], 0)
         finally:

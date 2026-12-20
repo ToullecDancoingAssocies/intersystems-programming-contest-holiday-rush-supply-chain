@@ -160,6 +160,17 @@ class PreparationTests(unittest.TestCase):
             self.assertEqual(fixture.sql_count("SELECT COUNT(*) FROM SC_Data.SalesOrder WHERE uid='" + handover['collectedPackages'][0]['orderId'] + "' AND orderStatus='Delivered'"), 1)
             self.assertEqual(fixture.sql_count("SELECT COUNT(*) FROM SC_Data.TDAGameOrder WHERE ID='" + handover['collectedPackages'][0]['orderId'] + "' AND PickupBy='SIM-CARRIER'"), 1)
             self.assertEqual(fixture.api.rest_request('POST', handover_path, {}, token)[1]['processed'], 0)
+            status, finance = fixture.api.rest_request('GET', '/game-runs/' + run_id + '/financials', token=token)
+            self.assertEqual(status, 200, finance)
+            self.assertFalse(finance['complete'])
+            self.assertIsNone(finance['totals']['revenue'])
+            self.assertIsNone(finance['totals']['profit'])
+            # A change made outside the tracked workflows must not yield a fake storage cost.
+            fixture.sql_batch(["UPDATE SC_Data.ProductInventory SET quantity=quantity+1 WHERE uid='" + second + "'"])
+            status, finance = fixture.api.rest_request('GET', '/game-runs/' + run_id + '/financials', token=token)
+            self.assertEqual(status, 200, finance)
+            self.assertIn('Shared stock changed outside the tracked run', finance['incompleteReasons'])
+            self.assertIsNone(finance['totals']['storageCost'])
         finally:
             updates = ["UPDATE SC_Data.ProductInventory SET quantity=0,quantityReserved=0 WHERE productId='" + product + "'", "UPDATE SC_Data.TDAInventoryBlock SET Active=0 WHERE ID='" + block + "'"]
             if run_id:
