@@ -16,6 +16,17 @@ Use the existing SCO `ProductInventory` as the authoritative quantity and lot re
 
 This convention deliberately uses an existing SCO field and does not require `TDACellInventory` as a second stock ledger. Before making it operational, verify that this use of `locationNumber` is compatible with every native SCO workflow and integration used by the demonstrator. If a native constraint conflicts, revisit the mapping rather than silently maintaining two contradictory stock quantities. Existing TDA structures are not dropped or migrated by this design.
 
+### Local implementation review, 20 December 2026
+
+The compiled dictionary in the demonstrator reports `locationNumber` as `%Library.String` with description `location number` in both `SC.Core.Data.ProductInventory` and `SC.Data.ProductInventory`. This confirms the field and its type, but does not define whether native SCO uses it as a warehouse bin, whether other SCO services assign values to it, or whether the field is reserved for another convention. A search of the project sources establishes these **TDA application** uses:
+
+- Initial setup assigns A/B cell IDs to positive inventory; conversion of initial assortment stock preserves its site and cell on physical component rows.
+- Receipt and inspection use the SAMPLE area; putaway moves sample rows into A/B. The receipt workflow inserts physical rows in `ProductInventory`, rather than maintaining a second stock quantity.
+- Stock overview, reservation availability, FEFO selection, preparation, carrier handover and storage calculations identify A/B inventory through the cell table. Environmental readings select affected stock by A/B area.
+- Zero-quantity rows used to hold global reservations need not have a cell. Environmental and expiration blocks are separate from the cell itself.
+
+These are source-code observations, complemented by the isolated REST/SQL workflow tests and the read-only inventory audit documented in `TDA-SCO-integrity-review.md`. They do not establish interoperability with every native SCO UI, production, import, optimization, or future version. The canonical external SCO instance was not accessed. Task 37 remains open until the native contract is verified against authoritative documentation or relevant native workflows are independently exercised; do not describe the field's universal SCO meaning as confirmed.
+
 One physical inventory row represents a product, lot, site and cell combination. A cell can hold multiple products or lots; there is no capacity calculation. If part of a lot moves to another cell, represent the quantities in separate SCO inventory rows with unique `uid` values and preserved product, lot, unit and expiration information. Do not invent a new lot merely because an existing lot is split. The treatment of the `storageDate` for a moved portion and the validation of lot identity remain to be specified in the movement workflow.
 
 `TDAStockMovement` is an existing candidate for the audit of physical moves, not a second source of current quantity. Before implementing it, check whether a suitable native SCO movement or event object covers the need. A movement must record enough information to identify the affected inventory and lot; the current TDA table does not yet include an inventory or lot reference. Receipt, movement and outbound updates must be transactional and conserve physical quantities, including failures and retries.
