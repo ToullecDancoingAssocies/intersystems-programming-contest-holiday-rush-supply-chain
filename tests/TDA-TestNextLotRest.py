@@ -21,9 +21,12 @@ class NextLotTests(unittest.TestCase):
         inventory = 'TDA-PREP-INV-' + suffix
         helpers.sql_batch([
             "INSERT INTO SC_Data.Product (uid,name,defaultUom) VALUES ('" + product + "','Reserved preparation test','EACH')",
+            "INSERT INTO SC_Data.StockReservation (uid,salesOrderId,salesOrderLineId,productId,locationId,quantity,unitOfMeasureId,reservedAt,status) SELECT '" + suffix + "','LEGACY','LEGACY','" + product + "','LOC-WARE-001',99,ID,CURRENT_TIMESTAMP,'Open' FROM SC_Data.UnitOfMeasure WHERE Code='EACH'",
             "INSERT INTO SC_Data.ProductInventory (uid,productId,siteLocationId,locationNumber,quantity,quantityReserved,quantityUom,lotNumber,expirationDate) VALUES ('" + inventory + "','" + product + "','LOC-WARE-001','A-003',5,10,'EACH','TEST',CAST('2030-01-01 00:00:00' AS TIMESTAMP))",
         ])
         self.addCleanup(helpers.sql_batch, ["UPDATE SC_Data.ProductInventory SET locationNumber=NULL,quantity=0,quantityReserved=0 WHERE uid='" + inventory + "'"])
+        self.addCleanup(helpers.sql_batch, ["DELETE FROM SC_Data.StockReservation WHERE uid='" + suffix + "'"])
+        self.assertEqual(helpers.sql_count("SELECT COUNT(*) FROM SC_Data.StockReservation WHERE uid='" + suffix + "'"), 1)
         status, login = api.rest_request('POST', '/login', {'user': os.environ.get('TDA_TEST_USER', 'TDA'), 'password': os.environ.get('TDA_TEST_PASSWORD', 'TDA')})
         self.assertEqual(status, 200, login)
         token = login['access_token']

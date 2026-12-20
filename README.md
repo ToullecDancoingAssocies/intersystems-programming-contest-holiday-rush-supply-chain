@@ -1,152 +1,47 @@
-# intersystems-programming-contest-holiday-rush-supply-chain
+# Holiday Rush: Sam's Warehouse
 
-Projet du concours InterSystems « Holiday Rush: Supply Chain », basé sur
-InterSystems IRIS et Supply Chain Orchestrator (SCO). Le namespace utilisé est
-`SC`.
+**TL;DR:** A local warehouse demonstrator for the InterSystems Holiday Rush contest. Sam reviews synthetic history, orders supplies, monitors indoor temperature and humidity, manages staff and expiration decisions, and sees stock, alerts, shipments, score and profitability. The application uses InterSystems IRIS and Supply Chain Orchestrator (SCO), with a React interface and separate simulated supplier and carrier services.
 
-Les instructions de démarrage et d'accès sont dans
-[documentation/readme.md](documentation/readme.md).
+## Install and run on Windows
 
-## Sam's local interface
-
-The React interface can be started with `powershell -ExecutionPolicy Bypass -File deploiement/TDA-StartFrontend.ps1` after the IRIS stack is running. Open `http://127.0.0.1:8095/`. Setup, alert behavior and current limitations are documented in [the frontend guide](documentation/TDA-frontend.md).
-
-## Chemin d'une requête HTTP
-
-Une requête envoyée depuis PowerShell ou un navigateur, par exemple vers
-`http://localhost:54774/api/compass/v1/auth-check`, suit ce trajet :
-
-```text
-Windows : client HTTP (PowerShell, navigateur, futur front React)
-    |
-    | HTTP vers localhost:54774
-    v
-Docker : port publié 54774 sur Windows -> port 80 du conteneur
-    |
-    v
-holiday-rush-webgateway : Apache écoute sur le port 80
-    |
-    | Apache charge le module InterSystems csp_module_sa (CSPa24.so)
-    | CSP.conf active la Web Gateway pour le chemin demandé
-    v
-Web Gateway : CSP.ini désigne le serveur IRIS sco:1972
-    |
-    | réseau Docker Compose, port 1972
-    v
-holiday-rush-iris-serveur : instance IRIS, namespace SC
-    |
-    v
-Application REST /api/compass/v1 -> classe de dispatch TDA.JwtProbe
-```
-
-La réponse revient par le chemin inverse. `auth-check` et la route POST
-`importation` utilisent l'application REST protégée par le JWT natif d'IRIS.
-L'import modifie réellement la base ; voir [la documentation d'importation](documentation/TDA-API-IMPORTATION.md).
-
-La configuration Apache [webgateway/CSP.conf](webgateway/CSP.conf) contient :
-
-```apache
-<Location />
-    CSP On
-</Location>
-```
-
-Elle demande à Apache de confier les requêtes des URL concernées à la Web
-Gateway. Celle-ci utilise ensuite [webgateway/CSP.ini](webgateway/CSP.ini)
-pour joindre le serveur `sco` sur le port Superserver `1972`. C'est l'analogue
-du raccordement entre IIS et la Gateway sur Windows ; ce mécanisme n'est pas
-propre à Docker.
-
-Le Compose publie aussi `1973:1972` pour les connexions directes à IRIS depuis
-Windows (`localhost:1973`). Ce port `1973` n'est pas traversé par la requête
-HTTP ci-dessus : la Gateway contacte `sco:1972` sur le réseau Docker.
-
-## Authentification et jetons JWT
-
-Les jetons sont **gérés nativement par IRIS**, et non par le code Python ou par
-Apache. IRIS authentifie un compte, émet les jetons et vérifie l'access token
-présenté sur les routes protégées. La Web Gateway transmet les requêtes à IRIS.
-
-L'application REST `/api/compass/v1` est configurée dans IRIS avec :
-
-| Paramètre | Configuration du projet |
-|---|---|
-| Namespace | `SC` |
-| Classe de dispatch | `TDA.JwtProbe` |
-| Authentification | Mot de passe et JWT natif activé |
-| Ressource privée | `TDA_API` ; l'utilisateur doit avoir le droit `USE` |
-| Durée de l'access token | 900 secondes (15 minutes) |
-| Durée du refresh token | 86 400 secondes (24 heures) |
-| Émetteur JWT | Paramètre global `JWTIssuer` d'IRIS ; `TDA-Compass` s'il était vide |
-
-Les durées indiquées sont celles appliquées **à la création** de l'application.
-Le script ne modifie pas une application existante compatible ; ses durées
-effectives peuvent donc être différentes. L'émetteur est commun à l'instance :
-le script conserve toute valeur déjà configurée. Il ne change pas l'algorithme
-de signature existant.
-
-### Configurer IRIS sur un poste
-
-Après avoir récupéré le dépôt, démarré Docker Desktop et vérifié que le namespace
-`SC` existe, exécuter depuis la racine du projet :
+Prerequisites: Git, Docker Desktop with Compose, Python 3 and Node.js/npm. Start Docker Desktop and make sure it can obtain the InterSystems SCO and Seq images and the npm packages. From a new checkout:
 
 ```powershell
-docker compose up -d --build sco webgateway
-.\deploiement\TDA-SetupJwt.ps1 -WhatIf
-.\deploiement\TDA-SetupJwt.ps1
+git clone https://github.com/ToullecDancoingAssocies/intersystems-programming-contest-holiday-rush-supply-chain.git
+cd intersystems-programming-contest-holiday-rush-supply-chain
+powershell -ExecutionPolicy Bypass -File deploiement/TDA-Deploy.ps1 -AllowAnonymous
+powershell -ExecutionPolicy Bypass -File deploiement/TDA-StartFrontend.ps1
 ```
 
-Le script charge et compile `TDA.JwtProbe` et `TDA.SetupJwt`, crée si nécessaire
-la ressource privée `TDA_API` et l'application REST, puis renseigne `JWTIssuer`
-s'il est vide. Il s'arrête si l'application existante présente une configuration
-incompatible ou si la ressource possède des droits publics. Il **ne crée pas
-d'utilisateur** et n'attribue pas de droits : il faut utiliser un compte IRIS
-existant autorisé à accéder à `SC` et à `TDA_API`. Le dossier `external/` n'étant
-pas versionné, ces comptes et leurs droits doivent être disponibles sur le poste
-où la configuration est rejouée.
+Open **http://127.0.0.1:8095/** and sign in with the local demonstration account **TDA / TDA**. On the overview, choose a scenario and confirm the password to start a game. **Quick check** runs for 15 seconds; easy, hard and catastrophic each run for 30 minutes and represent approximately 90 simulated days. Keep the interface server running while playing. The first deployment loads the contest CSVs, synthetic history and fictional demo references and can take several minutes.
 
-### Utiliser les jetons
+The Gateway defaults to port 54774. If that port is in use, set `$env:TDA_WEBGATEWAY_PORT='54880'` before running both commands. The account and anonymous SEEKDATA service are for an isolated demonstration; use a different security configuration for sensitive data. Full instructions and a replay procedure are in [deployment and replay](documentation/TDA-github-deploy.md).
 
-Les routes de connexion et de renouvellement sont fournies par IRIS :
+## What Sam can do
 
-- `POST /api/compass/v1/login` reçoit un JSON avec `user` et `password`, et
-  retourne notamment `access_token` et `refresh_token`.
-- Les appels protégés envoient `Authorization: Bearer <access_token>`.
-- `POST /api/compass/v1/refresh` reçoit un JSON avec `grant_type` égal à
-  `refresh_token` et le champ `refresh_token` contenant le jeton de renouvellement.
-  Il retourne une nouvelle paire et invalide l'ancien refresh token.
+- Compare the same ISO week across up to six years of synthetic history and record a demand forecast.
+- Schedule a supplier order for a simulated date and follow receipt, sampling, repair and putaway for supported deliveries.
+- Review eligible A/B stock and aggregate sold-but-undelivered reservations; a negative balance signals a shortage. An assortment is a sales shortcut assembled from its components.
+- Monitor indoor temperature and humidity, receive retained alerts, correct expiration dates, record expiration losses, set team priorities and plan employee hours.
+- See game orders, packages, physical carrier handovers, the score and financial results by period, package and employee.
 
-Ne pas enregistrer d'identifiants ni de jetons dans Git, et utiliser HTTPS si
-les échanges quittent le poste local. Les commandes de test et les détails de
-l'API sont dans [la documentation d'importation](documentation/TDA-API-IMPORTATION.md).
+IRIS is the source of operational orders, inventory and shipments. The engine triggers events through REST; a supplier and a carrier outside IRIS simulate the other parties. Same-step indoor readings are processed transactionally. Alerts are retained in IRIS and marked communicated when the interface polls them.
 
-## Dossiers partagés avec le conteneur IRIS
+## Replay and data
 
-Le fichier [docker-compose.yml](docker-compose.yml) définit les *bind mounts*
-suivants. Le chemin de gauche est relatif à la racine du dépôt sur Windows ; le
-chemin de droite est celui visible dans `holiday-rush-iris-serveur`.
+After stopping the game, run `powershell -ExecutionPolicy Bypass -File deploiement/TDA-ResetDemo.ps1 -AllowAnonymous`. It stops the selected Compose project, archives its durable directory under `external/TDA-before-reset-*`, recreates the services and reloads the demonstration data. Seq has a separate volume. If reset fails after the archive, retain it and rerun deployment after fixing the reported error. The unversioned `external/` directory, local accounts and data are not included in Git.
 
-| Dossier du poste | Chemin dans le conteneur | Accès du conteneur | Rôle |
-|---|---|---|---|
-| `./src` | `/opt/tda-python` | Lecture seule | Sources Python et classes du projet |
-| `./data` | `/opt/tda-data` | Lecture seule | Fichiers CSV du projet |
-| `./models` | `/opt/tda-models` | Lecture seule | Modèles et mapping d'import |
-| `./external` | `/external` | Lecture et écriture | Données durables et journaux IRIS |
+Supplier prices and weights, sale prices, missing initial lot details and indoor limits are fictional demonstrator inputs. The simulated history is separate from operational stock. The current model handles whole-item, one-level receipt and package workflows and has review paths for exceptional cases. Simultaneous games sharing stock, some recovery paths and difficulty calibration remain incomplete. The easy scenario completed a 90-day unattended trial, but the result is not a calibrated game balance test.
 
-`PYTHONPATH=/opt/tda-python` indique au Python intégré où chercher les modules.
-Le montage, lui, rend les fichiers locaux visibles à cet emplacement. Une
-modification enregistrée dans `src` sur Windows est visible dans le conteneur ;
-un module déjà chargé peut toutefois nécessiter une nouvelle session ou un
-rechargement.
+## Contest scope and known gaps
 
-Dans la configuration prévue pour l'import, `incoming`, `archived` et `error`
-seront sous `external/dur/tda-import/` sur le poste, et sous
-`/external/dur/tda-import/` dans le conteneur. Ces dossiers sont créés au premier
-traitement et peuvent donc ne pas encore exister. `external/` est exclu de Git : son contenu ne sera
-pas transféré avec le dépôt.
+The current next-lot endpoint selects FEFO stock eligible through its expiration date; it does not yet enforce the contest's three-week shipping margin. Indoor environmental readings are simulated: an external weather feed and the requested native SCO weather-issue integration are not implemented, in accordance with the project scope chosen for this demonstrator. A native SCO analytics-cube supplier-performance KPI is also not yet implemented. These are material gaps against the contest task, not completed features.
 
-Les dossiers locaux se consultent dans l'Explorateur Windows. Pour parcourir
-l'ensemble des fichiers Linux du conteneur, ouvrir Docker Desktop, choisir le
-conteneur dans **Containers**, puis l'onglet **Files**. Les données internes au
-conteneur qui ne sont pas sur un montage ou un volume ne sont pas garanties après
-sa recréation.
+## Documentation and verification
+
+- [Sam's interface](documentation/TDA-frontend.md), [warehouse flows](documentation/TDA-guide-flows.html) and [simulation](documentation/TDA-guide-simulation.html)
+- [Profitability and limitations](documentation/TDA-profitability-design.md) and [scenario observations](documentation/TDA-difficulty-scenarios.md)
+- [Deployment from GitHub and replay](documentation/TDA-github-deploy.md); [isolated scenario validation](documentation/TDA-isolated-scenario.md)
+- [REST API specification](models/TDA-openapi.json) and real IRIS tests in `tests/`
+
+The application uses the `SC` namespace and the SCO Community Edition 2026.1-1.7.3 image. Compose mounts `src/`, `data/` and `models/` read-only under `/opt/tda-python`, `/opt/tda-data` and `/opt/tda-models`; durable IRIS data is stored under `external/`. The source is available under the repository's [license](LICENSE).

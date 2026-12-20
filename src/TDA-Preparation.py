@@ -98,9 +98,6 @@ def process(run_id):
             working = dict(held)
             picked = []
             for line, product, need in requests:
-                if query('SELECT uid FROM SC_Data.StockReservation WHERE productId=?', product):
-                    incomplete = True
-                    break
                 rows = query("SELECT i.uid,i.quantity,i.quantityUom,CAST(i.expirationDate AS VARCHAR(32)),CAST(i.storageDate AS VARCHAR(32)),i.status,i.lotNumber,p.UnitWeightKg,p.UnitPrice,p.Currency FROM SC_Data.ProductInventory i JOIN SC_Data.TDAStorageCell c ON c.ID=i.locationNumber LEFT JOIN SC_Data.TDAInventoryProvenance p ON p.InventoryID=i.uid WHERE i.productId=? AND c.AreaID IN ('A','B') AND i.quantity>0", product)
                 candidates = []
                 for stock, qty, unit, expiry, stored, status, lot, weight, price, currency in rows:

@@ -63,6 +63,12 @@ services:
     profiles:
       - sim
     entrypoint: ["/usr/bin/python3", "/opt/tda-python/TDA-SupplierSimulator.py"]
+    init: true
+    healthcheck:
+      test: ["CMD", "/usr/bin/python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8090/health', timeout=2).read()"]
+      interval: 10s
+      timeout: 4s
+      retries: 5
     environment:
       TDA_SIM_SUPPLIER_PORT: 8090
       TDA_SIM_SUPPLIER_DB: /external/dur/tda-sim-supplier/orders.sqlite
@@ -75,6 +81,12 @@ services:
     profiles:
       - sim
     entrypoint: ["/usr/bin/python3", "/opt/tda-python/TDA-CarrierSimulator.py"]
+    init: true
+    healthcheck:
+      test: ["CMD", "/usr/bin/python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8091/health', timeout=2).read()"]
+      interval: 10s
+      timeout: 4s
+      retries: 5
     environment:
       TDA_SIM_CARRIER_PORT: 8091
       TDA_SIM_CARRIER_DB: /external/dur/tda-sim-carrier/requests.sqlite

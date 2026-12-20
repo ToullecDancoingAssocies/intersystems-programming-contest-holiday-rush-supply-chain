@@ -1,0 +1,4 @@
+{
+  "game": {"id":"tda-quick-check", "simulatedStart":"current-date-time", "realDurationSeconds":15, "simulatedHourDurationSeconds":60},
+  "events": [{"id":"quick-order", "type":"customer_order", "sendStep":0.05, "requestedDeliveryStep":0.20, "customerId":"DAVOUT", "lines":[{"productId":"PROD-XMAS", "quantity":1}]}]
+}

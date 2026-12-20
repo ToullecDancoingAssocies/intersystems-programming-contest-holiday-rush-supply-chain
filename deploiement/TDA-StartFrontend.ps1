@@ -1,6 +1,10 @@
 <# Build and start the local Sam interface. Dependencies live under external/. #>
-param([int]$Port = 8095, [string]$Upstream = 'http://localhost:54880')
+param([int]$Port = 8095, [string]$Upstream = '')
 $ErrorActionPreference = 'Stop'
+if (-not $Upstream) {
+    $gatewayPort = if ($env:TDA_WEBGATEWAY_PORT) { $env:TDA_WEBGATEWAY_PORT } else { '54774' }
+    $Upstream = 'http://127.0.0.1:' + $gatewayPort
+}
 $root = Split-Path -Parent $PSScriptRoot
 $tools = Join-Path $root 'external/tda-front-tools'
 $build = Join-Path $root 'external/tda-front-build'

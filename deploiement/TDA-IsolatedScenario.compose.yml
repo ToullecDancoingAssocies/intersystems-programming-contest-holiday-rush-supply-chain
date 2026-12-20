@@ -5,7 +5,7 @@ services:
     image: crunchco-compass-sco:2026.1-1.7.3
     hostname: sco
     ports:
-      - "127.0.0.1:1974:1972"
+      - "127.0.0.1:${TDA_ISOLATED_IRIS_PORT:-1974}:1972"
     volumes:
       - ${TDA_SCENARIO_DIR:-../external/tda-isolated-scenario}:/external
       - ../src:/opt/tda-python:ro
@@ -27,7 +27,7 @@ services:
     init: true
     depends_on: [sco]
     ports:
-      - "127.0.0.1:54881:80"
+      - "127.0.0.1:${TDA_ISOLATED_HTTP_PORT:-54881}:80"
     environment:
       ISC_DATA_DIRECTORY: /webgateway-shared/durable
       ISC_CSP_CONF_FILE: /webgateway-shared/CSP.conf
@@ -40,6 +40,11 @@ services:
     image: crunchco-compass-sco:2026.1-1.7.3
     init: true
     entrypoint: ["/usr/bin/python3", "/opt/tda-python/TDA-SupplierSimulator.py"]
+    healthcheck:
+      test: ["CMD", "/usr/bin/python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8090/health', timeout=2).read()"]
+      interval: 10s
+      timeout: 4s
+      retries: 5
     environment:
       TDA_SIM_SUPPLIER_PORT: 8090
       TDA_SIM_SUPPLIER_DB: /external/dur/tda-sim-supplier/orders.sqlite
@@ -50,6 +55,11 @@ services:
     image: crunchco-compass-sco:2026.1-1.7.3
     init: true
     entrypoint: ["/usr/bin/python3", "/opt/tda-python/TDA-CarrierSimulator.py"]
+    healthcheck:
+      test: ["CMD", "/usr/bin/python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8091/health', timeout=2).read()"]
+      interval: 10s
+      timeout: 4s
+      retries: 5
     environment:
       TDA_SIM_CARRIER_PORT: 8091
       TDA_SIM_CARRIER_DB: /external/dur/tda-sim-carrier/requests.sqlite

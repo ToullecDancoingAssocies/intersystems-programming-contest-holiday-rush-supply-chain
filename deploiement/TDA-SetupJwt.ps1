@@ -36,9 +36,14 @@ $loadCommands = @(
     'SET sc=$SYSTEM.OBJ.Load("/opt/tda-python/TDA-SetupJwt.cls","ck") WRITE "TDA_LOAD_SETUP=",$SYSTEM.Status.IsOK(sc)," ",$SYSTEM.Status.GetErrorText(sc),!',
     'HALT'
 )
-$loadOutput = @($loadCommands | & docker exec -i $ContainerName iris session $InstanceName -U SC 2>&1)
-$loadOutput | ForEach-Object { Write-Host $_ }
-if ($LASTEXITCODE -ne 0 -or -not ($loadOutput -match 'TDA_LOAD_PROBE=1') -or -not ($loadOutput -match 'TDA_LOAD_SETUP=1')) {
+$loaded = $false
+for ($attempt = 1; $attempt -le 5; $attempt++) {
+    $loadOutput = @($loadCommands | & docker exec -i $ContainerName iris session $InstanceName -U SC 2>&1)
+    $loadOutput | ForEach-Object { Write-Host $_ }
+    if ($LASTEXITCODE -eq 0 -and ($loadOutput -match 'TDA_LOAD_PROBE=1') -and ($loadOutput -match 'TDA_LOAD_SETUP=1')) { $loaded = $true; break }
+    if ($attempt -lt 5) { Write-Host 'IRIS is still initializing; retrying class compilation.'; Start-Sleep -Seconds 2 }
+}
+if (-not $loaded) {
     throw 'Echec du chargement ou de la compilation des classes ; configuration JWT non executee.'
 }
 

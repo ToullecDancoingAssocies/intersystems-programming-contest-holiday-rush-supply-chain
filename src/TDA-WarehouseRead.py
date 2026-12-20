@@ -30,9 +30,6 @@ def next_lot(product_id, as_of, purpose=''):
         cutoff = date.fromisoformat(as_of)
     except (ValueError, OverflowError):
         return json.dumps({'http_status': 400, 'error': 'asOf must be an ISO date'})
-    reservations = list(iris.sql.prepare('SELECT COUNT(*) FROM SC_Data.StockReservation WHERE productId=?').execute(product_id))
-    if int(reservations[0][0]):
-        return json.dumps({'http_status': 409, 'error': 'Application reservations are not yet reconciled with SCO inventory'})
     sql = ('SELECT uid, siteLocationId, quantity, quantityReserved, quantityUom, '
            'CAST(expirationDate AS VARCHAR(32)), lotNumber, status, locationNumber, CAST(storageDate AS VARCHAR(32)) FROM SC_Data.ProductInventory WHERE productId=?')
     candidates = []

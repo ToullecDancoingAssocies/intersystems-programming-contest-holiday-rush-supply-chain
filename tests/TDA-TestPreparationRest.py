@@ -33,12 +33,15 @@ class PreparationTests(unittest.TestCase):
         fixture.sql_batch([
             "INSERT INTO SC_Data.Product (uid,name,defaultUom) VALUES ('" + parent + "','Preparation assortment test','EACH')",
             "INSERT INTO SC_Data.Product (uid,name,defaultUom) VALUES ('" + product + "','Preparation component test','EACH')",
+            "INSERT INTO SC_Data.StockReservation (uid,salesOrderId,salesOrderLineId,productId,locationId,quantity,unitOfMeasureId,reservedAt,status) SELECT '" + suffix + "','LEGACY','LEGACY','" + product + "','LOC-WARE-001',99,ID,CURRENT_TIMESTAMP,'Open' FROM SC_Data.UnitOfMeasure WHERE Code='EACH'",
             "INSERT INTO SC_Data.ProductSupplier (uid,productId,supplierId,unitPrice,currency,unitOfMeasure) VALUES ('" + association + "','" + product + "','ARSENAL',10,'USD','EACH')",
             "INSERT INTO SC_Data.TDAProductSupplierWeight (ProductSupplierID,UnitWeightKg,Source) VALUES ('" + association + "'," + str(unit_weight) + ",'TEST')",
             "INSERT INTO SC_Data.BOM (uid,productId,itemId,quantity,unitOfMeasure,isAlternate) VALUES ('" + bom + "','" + parent + "','" + product + "',2,'EACH',0)",
             *["INSERT INTO SC_Data.ProductInventory (uid,productId,siteLocationId,locationNumber,quantity,quantityUom,lotNumber,expirationDate,storageDate) VALUES ('" + stock + "','" + product + "','LOC-WARE-001','A-003'," + str(quantity) + ",'EACH','TEST',CAST('" + expiry + " 00:00:00' AS TIMESTAMP),CAST('2026-01-01 00:00:00' AS TIMESTAMP))" for stock, quantity, expiry in ((first, 3, '2035-01-01'), (second, 7, '2036-01-01'))],
             *["INSERT INTO SC_Data.TDAInventoryProvenance (InventoryID,ProductSupplierID,UnitWeightKg,UnitPrice,Currency,Source) VALUES ('" + stock + "','" + association + "'," + str(unit_weight) + ",10,'USD','TEST')" for stock in (first, second)],
         ])
+        self.addCleanup(fixture.sql_batch, ["DELETE FROM SC_Data.StockReservation WHERE uid='" + suffix + "'"])
+        self.assertEqual(fixture.sql_count("SELECT COUNT(*) FROM SC_Data.StockReservation WHERE uid='" + suffix + "'"), 1)
         token, run_id, orders = None, None, []
         block = 'TDA-BLOCK-' + suffix
         try:
