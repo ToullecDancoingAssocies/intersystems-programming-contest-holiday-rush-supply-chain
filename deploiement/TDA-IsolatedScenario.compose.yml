@@ -1,0 +1,59 @@
+# Separate, disposable durable storage for scenario validation. No shared stock.
+name: tda-isolated-scenario
+services:
+  sco:
+    image: crunchco-compass-sco:2026.1-1.7.3
+    hostname: sco
+    ports:
+      - "127.0.0.1:1974:1972"
+    volumes:
+      - ${TDA_SCENARIO_DIR:-../external/tda-isolated-scenario}:/external
+      - ../src:/opt/tda-python:ro
+      - ../data:/opt/tda-data:ro
+      - ../models:/opt/tda-models:ro
+      - ./TDA-iris-merge.cpf:/opt/tda-isolated-merge.cpf:ro
+    environment:
+      ISC_DATA_DIRECTORY: /external/dur
+      # Set only when initializing a new durable directory; existing secured
+      # copies already contain these settings and cannot be merged anonymously.
+      ISC_CPF_MERGE_FILE: ${TDA_CPF_MERGE_FILE:-}
+      PYTHONPATH: /opt/tda-python
+      TDA_CSV_DIR: /opt/tda-data
+      TDA_MAPPING_FILE: /opt/tda-models/TDA-import-mapping.json
+      TDA_IMPORT_LOG_DIR: /external/dur/tda-import-logs
+  webgateway:
+    image: containers.intersystems.com/intersystems/webgateway:2026.1
+    init: true
+    depends_on: [sco]
+    ports:
+      - "127.0.0.1:54881:80"
+    environment:
+      ISC_DATA_DIRECTORY: /webgateway-shared/durable
+      ISC_CSP_CONF_FILE: /webgateway-shared/CSP.conf
+      ISC_CSP_INI_FILE: /webgateway-shared/CSP.ini
+    volumes:
+      - ../webgateway/CSP.conf:/webgateway-shared/CSP.conf:ro
+      - ../webgateway/CSP.ini:/webgateway-shared/CSP.ini:ro
+      - gateway-data:/webgateway-shared/durable
+  sim-supplier:
+    image: crunchco-compass-sco:2026.1-1.7.3
+    init: true
+    entrypoint: ["/usr/bin/python3", "/opt/tda-python/TDA-SupplierSimulator.py"]
+    environment:
+      TDA_SIM_SUPPLIER_PORT: 8090
+      TDA_SIM_SUPPLIER_DB: /external/dur/tda-sim-supplier/orders.sqlite
+    volumes:
+      - ../src:/opt/tda-python:ro
+      - ${TDA_SCENARIO_DIR:-../external/tda-isolated-scenario}:/external
+  sim-carrier:
+    image: crunchco-compass-sco:2026.1-1.7.3
+    init: true
+    entrypoint: ["/usr/bin/python3", "/opt/tda-python/TDA-CarrierSimulator.py"]
+    environment:
+      TDA_SIM_CARRIER_PORT: 8091
+      TDA_SIM_CARRIER_DB: /external/dur/tda-sim-carrier/requests.sqlite
+    volumes:
+      - ../src:/opt/tda-python:ro
+      - ${TDA_SCENARIO_DIR:-../external/tda-isolated-scenario}:/external
+volumes:
+  gateway-data:

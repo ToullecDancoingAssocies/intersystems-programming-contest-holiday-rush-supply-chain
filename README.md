@@ -7,6 +7,10 @@ InterSystems IRIS et Supply Chain Orchestrator (SCO). Le namespace utilisé est
 Les instructions de démarrage et d'accès sont dans
 [documentation/readme.md](documentation/readme.md).
 
+## Sam's local interface
+
+The React interface can be started with `powershell -ExecutionPolicy Bypass -File deploiement/TDA-StartFrontend.ps1` after the IRIS stack is running. Open `http://127.0.0.1:8095/`. Setup, alert behavior and current limitations are documented in [the frontend guide](documentation/TDA-frontend.md).
+
 ## Chemin d'une requête HTTP
 
 Une requête envoyée depuis PowerShell ou un navigateur, par exemple vers

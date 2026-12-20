@@ -65,6 +65,10 @@ class CompleteGameEngineTests(unittest.TestCase):
                 self.assertEqual(finance['totals']['revenue'], '150.00')
                 self.assertEqual(finance['totals']['goodsSoldCost'], '100.00')
                 self.assertIsNotNone(finance['totals']['profit'])
+                if os.environ.get('TDA_TEST_BROWSER_FRONTEND') == '1':
+                    browser_env = dict(os.environ, TDA_UI_RUN_ID=run_id, TDA_UI_FINANCE_REVENUE='150.00')
+                    browser = subprocess.run(['node', str(ROOT / 'tests' / 'TDA-TestFrontend.cjs')], env=browser_env, text=True, capture_output=True, timeout=60)
+                    self.assertEqual(browser.returncode, 0, browser.stdout + browser.stderr)
         finally:
             if process and process.poll() is None:
                 process.terminate()

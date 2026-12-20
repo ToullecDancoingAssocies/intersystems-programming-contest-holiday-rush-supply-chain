@@ -1,5 +1,6 @@
 """SCO-specific configuration for the reusable import engine."""
 from importlib.machinery import SourceFileLoader
+from datetime import date
 from pathlib import Path
 
 StrUtils = SourceFileLoader('tda_commun_utils', str(Path(__file__).with_name('TDA-CommunUtils.py'))).load_module().StrUtils
@@ -20,6 +21,12 @@ class Specifics:
 
     def apply_actions(self, value, actions, concept, target):
         for action in actions:
+            if action == 'iris_date':
+                try:
+                    value = (date.fromisoformat(str(value)) - date(1840, 12, 31)).days
+                except ValueError as exc:
+                    raise ValueError(f'Invalid ISO date for {concept}.{target}') from exc
+                continue
             if action == 'yes_no_to_bit':
                 value = StrUtils.convertYesNoToBit(value)
                 continue

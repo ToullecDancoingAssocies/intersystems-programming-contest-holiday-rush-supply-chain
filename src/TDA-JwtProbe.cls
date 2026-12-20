@@ -40,6 +40,7 @@ XData UrlMap
   <Route Url="/game-runs/:runId/orders" Method="GET" Call="GameOrders"/>
   <Route Url="/game-runs/:runId/orders/:orderId/pickup" Method="POST" Call="GamePickup"/>
   <Route Url="/alerts" Method="GET" Call="PollAlerts"/>
+  <Route Url="/stock-overview" Method="GET" Call="StockOverview"/>
   <Route Url="/reservations/reconcile" Method="POST" Call="ReconcileReservations"/>
   <Route Url="/environment-policies/:productId" Method="PUT" Call="PutEnvironmentPolicy"/>
   <Route Url="/environment-policies/:productId" Method="GET" Call="GetEnvironmentPolicy"/>
@@ -198,6 +199,35 @@ ClassMethod EnvironmentPython(action As %String, identifier As %String, body As 
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module.handle(action, identifier, body, user)
+}
+
+ClassMethod StockOverview() As %Status
+{
+    Set %response.ContentType="application/json"
+    If '$SYSTEM.Security.Check("TDA_API","USE") {
+        Set %response.Status=403
+        Write {"error":"Access denied"}.%ToJSON()
+        Quit $$$OK
+    }
+    Try {
+        Set output=##class(%DynamicObject).%FromJSON(..StockOverviewPython())
+        Set %response.Status=output.%Get("http_status")
+        Do output.%Remove("http_status")
+        Write output.%ToJSON()
+    } Catch ex {
+        Set %response.Status=500
+        Write {"error":"Stock overview failed"}.%ToJSON()
+    }
+    Quit $$$OK
+}
+
+ClassMethod StockOverviewPython() As %String [ Language = python ]
+{
+    import importlib.util
+    spec = importlib.util.spec_from_file_location('tda_stock_overview', '/opt/tda-python/TDA-StockOverview.py')
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module.read()
 }
 
 ClassMethod PollAlerts() As %Status

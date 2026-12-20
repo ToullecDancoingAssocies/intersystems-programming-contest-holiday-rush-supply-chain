@@ -46,6 +46,11 @@ def reconcile(previous_physical=None):
     order_for_line = {str(row[0]): str(row[4]) for row in orders}
     shipped = [{'salesOrderLineId': row[0], 'quantity': row[1]} for row in shipments]
     outstanding = _module('tda_reservation_rules', 'TDA-ReservationRules.py').outstanding_lines(lines, shipped, include_ids=True)
+    # Read game metadata in batches: an imported warehouse can contain hundreds
+    # of outstanding lines, and one SQL round trip per line stalls the clock.
+    snapshots = {str(uid): str(payload) for uid, payload in query("SELECT ID,Payload FROM SC_Data.TDASimulationEvent WHERE EventType='ORDER_COMPONENTS' AND Status='SNAPSHOT'")}
+    game_orders = {str(uid): str(run) for uid, run in query('SELECT ID,RunID FROM SC_Data.TDAGameOrder')}
+    policies = {str(row[0]) for row in query("SELECT ID FROM SC_Data.TDASimulationEvent WHERE EventType='ORDER_COMPONENT_POLICY' AND Status='ACTIVE'")}
     components = _module('tda_order_components', 'TDA-OrderComponents.py')
     cache = {}
     def bom(product):
@@ -55,18 +60,18 @@ def reconcile(previous_physical=None):
     needed = {}
     for line in outstanding:
         snapshot_id = uuid.uuid5(uuid.NAMESPACE_URL, 'tda-order-components:' + str(line['id'])).hex
-        frozen = query("SELECT Payload FROM SC_Data.TDASimulationEvent WHERE ID=? AND EventType='ORDER_COMPONENTS' AND Status='SNAPSHOT'", snapshot_id)
-        if frozen:
-            snapshot = json.loads(str(frozen[0][0]))
+        frozen = snapshots.get(snapshot_id)
+        if frozen is not None:
+            snapshot = json.loads(frozen)
             if snapshot.get('lineId') != line['id'] or snapshot.get('orderId') != order_for_line[str(line['id'])]:
                 raise ValueError('Invalid order component snapshot')
             requirements = snapshot['componentsPerUnit']
             multiplier = Decimal(line['quantity'])
         else:
-            game = query('SELECT RunID FROM SC_Data.TDAGameOrder WHERE ID=?', order_for_line[str(line['id'])])
+            game = game_orders.get(order_for_line[str(line['id'])])
             if game:
-                policy_id = uuid.uuid5(uuid.NAMESPACE_URL, 'tda-order-component-policy:' + str(game[0][0])).hex
-                if query("SELECT ID FROM SC_Data.TDASimulationEvent WHERE ID=? AND EventType='ORDER_COMPONENT_POLICY' AND Status='ACTIVE'", policy_id):
+                policy_id = uuid.uuid5(uuid.NAMESPACE_URL, 'tda-order-component-policy:' + game).hex
+                if policy_id in policies:
                     raise ValueError('A game order is missing its component snapshot')
             # Legacy SCO orders have no saved BOM; their historical components
             # cannot be reconstructed, so they continue to use current references.

@@ -286,7 +286,7 @@
     "key_source": "ID"
     , "columns": [
       {"target": "locationId", "source": {"type": "label", "value": "LocationId"}}
-    , {"target": "capacityDate", "source": {"type": "label", "value": "Date"}}
+      , {"target": "capacityDate", "source": {"type": "label", "value": "Date"}, "actions": ["iris_date"]}
     , {"target": "maxAssortments", "source": {"type": "label", "value": "MaxAssortments"}}
     , {"target": "unitOfMeasureId", "source": {"type": "label", "value": "UoM"}, "actions": ["unit_id"]}
     , {"target": "source", "source": {"type": "label", "value": "Source"}}

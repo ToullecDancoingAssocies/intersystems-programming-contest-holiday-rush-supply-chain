@@ -16,6 +16,7 @@ from urllib.request import Request, urlopen
 spec = importlib.util.spec_from_file_location('tda_game_rules', Path(__file__).with_name('TDA-GameRules.py'))
 rules = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(rules)
+POLL_OFFSET = 0
 
 
 def request(base, method, path, body=None, token=None):
@@ -82,6 +83,7 @@ def game_schedule(game, simulated_start):
 
 def wait_with_supplier_dispatch(target, base, run_id, token):
     """Poll due external events while waiting for the next local game event."""
+    global POLL_OFFSET
     last_errors = {}
     operations = (
         ('supplier arrival', f'/game-runs/{run_id}/supplier-orders/process-arrivals'),
@@ -100,7 +102,11 @@ def wait_with_supplier_dispatch(target, base, run_id, token):
         if remaining <= 0:
             return
         processed = False
-        for operation, path in operations:
+        for _ in range(len(operations)):
+            if time.monotonic() >= target:
+                return
+            operation, path = operations[POLL_OFFSET]
+            POLL_OFFSET = (POLL_OFFSET + 1) % len(operations)
             try:
                 result = request(base, 'POST', path, {}, token)
                 last_errors.pop(operation, None)
@@ -165,7 +171,7 @@ def main():
         target = start + step * speed
         wait_with_supplier_dispatch(target, base, run_id, token)
         if kind == 'expiration':
-            expiration = {'asOf': payload}
+            expiration = {'asOf': payload, 'runId': run_id}
             if args.expiration_inventory_id:
                 expiration['inventoryId'] = args.expiration_inventory_id
             result = request(base, 'POST', '/inventory/expiration-check', expiration, token)

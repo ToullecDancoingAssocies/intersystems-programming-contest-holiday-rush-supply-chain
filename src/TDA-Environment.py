@@ -39,6 +39,21 @@ def simulated_timestamp(value):
     return parsed.strftime('%Y-%m-%d %H:%M:%S')
 
 
+def game_date_error(run_id, as_of):
+    runs = query('SELECT StartedEpoch,DurationSeconds,HourSeconds FROM SC_Data.TDAGameRun WHERE ID=?', run_id)
+    if not runs:
+        return 'Unknown game run'
+    start, duration, speed = map(float, runs[0])
+    now = time.time()
+    if not start <= now <= start + duration:
+        return 'Game is not active'
+    first = datetime.fromtimestamp(start)
+    current = first + timedelta(hours=(now-start)/speed)
+    if not first.date() <= as_of <= current.date():
+        return 'Date is outside the elapsed game period'
+    return None
+
+
 def number(value, name, minimum, maximum):
     if isinstance(value, bool):
         raise ValueError('Invalid ' + name)
@@ -74,7 +89,7 @@ def block_id(inventory_id, block_type):
 
 def set_block(inventory_id, product_id, block_type, active, reason, changed_at, reading_id=None):
     key = block_id(inventory_id, block_type)
-    rows = query('SELECT ID,Active FROM SC_Data.TDAInventoryBlock WHERE InventoryID=? AND BlockType=?', inventory_id, block_type)
+    rows = query('SELECT ID,Active,Reason,CAST(ChangedAt AS VARCHAR(40)) FROM SC_Data.TDAInventoryBlock WHERE InventoryID=? AND BlockType=?', inventory_id, block_type)
     if len(rows) > 1:
         raise ValueError('Multiple blocks exist for the same inventory and type')
     if rows:
@@ -82,6 +97,16 @@ def set_block(inventory_id, product_id, block_type, active, reason, changed_at, 
     was_active = bool(rows and int(rows[0][1]))
     if was_active and active and block_type in ('ENVIRONMENT', 'ENV_POLICY'):
         return False
+    if rows:
+        previous = datetime.fromisoformat(str(rows[0][3]))
+        proposed = datetime.fromisoformat(changed_at)
+        # Expiration APIs accept a date, so changes on the same day are ordered
+        # by transaction rather than by their artificial midnight timestamp.
+        older = proposed.date() < previous.date() if block_type == 'EXPIRATION' else proposed < previous
+        if older:
+            raise ValueError('Block change precedes the latest recorded change')
+        if was_active == active and str(rows[0][2]) == reason:
+            return False
     if not rows:
         if not active:
             return False
@@ -292,9 +317,14 @@ def handle(action, identifier, payload, username):
             return json.dumps(list_readings(identifier))
         iris.sql.exec('START TRANSACTION')
         try:
-            if action == 'reading':
+            if action == 'reading' or (action in ('expiration-check', 'expiration-update') and data.get('runId') is not None):
                 run_id = required_text(data.get('runId'), 'runId', 64)
                 query('UPDATE SC_Data.TDAGameRun SET GameID=GameID WHERE ID=?', run_id)
+                if action != 'reading':
+                    error = game_date_error(run_id, simulated_date(data.get('asOf')))
+                    if error:
+                        iris.sql.exec('ROLLBACK')
+                        return json.dumps({'http_status': 409, 'error': error})
             lock()
             reservations = None
             previous_physical = None
@@ -312,7 +342,12 @@ def handle(action, identifier, payload, username):
             else:
                 raise ValueError('Unknown action')
             if result['http_status'] < 300 and action in ('reading', 'expiration-check', 'expiration-update') and not result.get('duplicate'):
-                reservations.reconcile(previous_physical=previous_physical)
+                # Sensor readings are frequent. Recalculate outstanding demand
+                # only when this transaction changed eligible physical stock.
+                # External changes still require explicit reconciliation.
+                current_physical = reservations.physical_snapshot()
+                if current_physical != previous_physical:
+                    reservations.reconcile(previous_physical=previous_physical)
             iris.sql.exec('COMMIT')
             return json.dumps(result)
         except Exception:
