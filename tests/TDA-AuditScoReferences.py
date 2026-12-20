@@ -32,9 +32,15 @@ INVENTORY_CHECKS = (
     ('ProductInventory.negative_quantity', 'quantity<0'),
     ('ProductInventory.negative_reserved', 'quantityReserved<0'),
     ('ProductInventory.positive_without_expiration', 'quantity>0 AND expirationDate IS NULL'),
+    ('ProductInventory.positive_without_lot', "quantity>0 AND (lotNumber IS NULL OR lotNumber='')"),
+    ('ProductInventory.positive_without_storage_date', 'quantity>0 AND storageDate IS NULL'),
+    ('ProductInventory.positive_outside_demo_site', "quantity>0 AND siteLocationId<>'LOC-WARE-001'"),
     ('ProductInventory.positive_without_known_cell',
      'quantity>0 AND (locationNumber IS NULL OR locationNumber=\'\' OR NOT EXISTS '
      '(SELECT 1 FROM SC_Data.TDAStorageCell c WHERE c.ID=s.locationNumber))'),
+    ('ProductInventory.positive_with_unknown_area',
+     'quantity>0 AND EXISTS (SELECT 1 FROM SC_Data.TDAStorageCell c '
+     "WHERE c.ID=s.locationNumber AND c.AreaID NOT IN ('A','B','SAMPLE'))"),
 )
 
 
