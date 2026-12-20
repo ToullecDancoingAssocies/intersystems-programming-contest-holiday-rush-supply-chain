@@ -36,7 +36,7 @@ function App() {
   async function api(path, method='GET', body, token=authRef.current?.access_token, retry=true) {
     const session=sessionRef.current;
     const response=await fetch(path.startsWith('/local/')?path:BASE+path,{method,headers:{...(token?{Authorization:'Bearer '+token}:{}),...(body!==undefined?{'Content-Type':'application/json'}:{})},...(body!==undefined?{body:JSON.stringify(body)}:{})});
-    const text=await response.text(); let data; try {data=JSON.parse(text);} catch {data={error:text || response.statusText};}
+    const text=await response.text(); let data; try {data=JSON.parse(text);} catch {data={error:/^\s*</.test(text)?'HTTP '+response.status:(text || response.statusText)};}
     if(session!==sessionRef.current) throw new Error('Session changed');
     if(response.status===401 && token && retry && authRef.current?.refresh_token) {
       if(token!==authRef.current.access_token) return api(path,method,body,authRef.current.access_token,false);

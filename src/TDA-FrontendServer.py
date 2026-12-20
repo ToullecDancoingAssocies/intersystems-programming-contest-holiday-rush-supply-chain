@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import re
+import socket
 import subprocess
 import sys
 import threading
@@ -67,6 +68,17 @@ class GameManager:
 
 
 GAME = GameManager()
+
+
+class LocalHTTPServer(ThreadingHTTPServer):
+    # Windows SO_REUSEADDR allows several listeners to bind the same address,
+    # causing requests to reach an older server or a different game manager.
+    allow_reuse_address = os.name != 'nt'
+
+    def server_bind(self):
+        if os.name == 'nt':
+            self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        super().server_bind()
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -188,6 +200,6 @@ if __name__ == '__main__':
     parser.add_argument('--upstream', default='http://127.0.0.1:54774')
     args = parser.parse_args()
     Handler.upstream = args.upstream.rstrip('/')
-    server = ThreadingHTTPServer(('127.0.0.1', args.port), Handler)
+    server = LocalHTTPServer(('127.0.0.1', args.port), Handler)
     print('Sam interface: http://127.0.0.1:' + str(server.server_port), flush=True)
     server.serve_forever()
