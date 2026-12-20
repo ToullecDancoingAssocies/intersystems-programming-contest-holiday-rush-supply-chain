@@ -71,9 +71,23 @@ def process(run_id, work_date, team_text):
             simulated_now = start + timedelta(hours=(now-start_epoch)/speed)
             shift_start = datetime.combine(day, day_time(6 if team == 1 else 14))
             shift_end = datetime.combine(day, day_time(14 if team == 1 else 22))
-            if simulated_now.date() != day or not shift_start <= simulated_now < shift_end:
+            if shift_end <= start or simulated_now < shift_start:
                 iris.sql.exec('ROLLBACK')
-                return {'http_status': 409, 'error': 'Attendance is observed during the current team shift'}
+                return {'http_status': 409, 'error': 'Attendance shift is outside the elapsed game period'}
+            recovered = simulated_now >= shift_end
+            if recovered:
+                clock_id = uuid.uuid5(uuid.NAMESPACE_URL, 'tda-work-clock:' + str(run_id)).hex
+                clocks = query('SELECT CAST(ScheduledAt AS VARCHAR(40)) FROM SC_Data.TDASimulationEvent WHERE ID=? AND EventType=?', clock_id, 'WORK_CLOCK')
+                if not clocks:
+                    iris.sql.exec('ROLLBACK')
+                    return {'http_status': 409, 'error': 'Cannot recover attendance without the work clock'}
+                clock = datetime.fromisoformat(str(clocks[0][0]))
+                if clock > max(start, shift_start):
+                    limit = min(clock, shift_end)
+                    tasks = query("SELECT COUNT(*) FROM SC_Data.TDAWarehouseTask WHERE RunID=? AND Status<>'CANCELLED' AND CreatedAt<CAST(? AS TIMESTAMP)", run_id, limit.strftime('%Y-%m-%d %H:%M:%S.%f'))
+                    if int(tasks[0][0]):
+                        iris.sql.exec('ROLLBACK')
+                        return {'http_status': 409, 'error': 'Cannot recover attendance after affected work was advanced'}
             if not snapshot:
                 iris.sql.exec('ROLLBACK')
                 return {'http_status': 409, 'error': 'Game has no settings snapshot'}
@@ -123,7 +137,7 @@ def process(run_id, work_date, team_text):
                 results.append({'employeeId': employee_id, 'status': status,
                                 'absentUntil': absent_until.isoformat() if absent_until else None, 'duplicate': False})
             iris.sql.exec('COMMIT')
-            return {'http_status': 200, 'runId': run_id, 'workDate': day.isoformat(), 'team': team, 'employees': results}
+            return {'http_status': 200, 'runId': run_id, 'workDate': day.isoformat(), 'team': team, 'recovered': recovered, 'employees': results}
         except Exception:
             iris.sql.exec('ROLLBACK')
             raise

@@ -1,0 +1,11 @@
+# Isolated scenario validation
+
+`deploiement/TDA-IsolatedScenario.compose.yml` creates a separate IRIS instance, SIM supplier and carrier, Web Gateway and Seq server. It uses `external/tda-isolated-scenario/` for its durable data by default; it does not mount the main instance's durable directory. IRIS port 1974 and Gateway port 54881 are published on loopback only. Seq is unauthenticated and reachable only on the isolated Compose network; it has no published host port. Use this environment for area-wide readings and advancing expiration dates.
+
+For a new empty isolated durable directory, set `TDA_CPF_MERGE_FILE=/opt/tda-isolated-merge.cpf` on the first startup. Existing secured copies already contain those settings and must start without reapplying the CPF merge. Configure models, JWT, a disposable demo account, reference and contest data, the import production, and the fictional demo references before playing. This is not a one-command deployment and no existing instance should be overwritten automatically.
+
+The 20 December baseline at `external/tda-scenario-baseline-20261220` was copied only after the isolated IRIS instance stopped. The database file contents were hash-verified. A Windows copy did not preserve Unix directory ownership and access modes, so an isolated restored copy required owner `irisowner` and mode 700 for its `dur` and `dur/mgr` directories before IRIS would start. File-content hashes do not validate this metadata. Do not apply those permission changes to the main database. Keep both the baseline and completed trial logs; do not overwrite or delete them during recovery.
+
+`TDA_SCENARIO_DIR` selects the isolated durable directory in the Compose file. Recreating IRIS may change its container address; restart the isolated Web Gateway afterwards. Use the IPv4 API URL `http://127.0.0.1:54881/api/compass/v1`: on the tested Windows host, `localhost` attempted unavailable IPv6 first and added about two seconds to each request.
+
+Each checked-in difficulty game lasts 1,800 real seconds. It contains customer orders and indoor sensor events; it does not replace Sam's supplier decisions. An unattended run therefore exercises the system but is not sufficient to establish balanced play. See [scenario observations](TDA-difficulty-scenarios.md) and check the recorded run logs before claiming completion.

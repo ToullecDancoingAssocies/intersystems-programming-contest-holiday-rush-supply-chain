@@ -12,6 +12,44 @@ spec.loader.exec_module(fixture)
 
 
 class AutomaticCarrierTests(unittest.TestCase):
+    def test_quarantined_package_does_not_trigger_pickup(self):
+        suffix = uuid.uuid4().hex
+        product, inventory, package, item, block = ('TDA-' + kind + '-' + suffix for kind in ('AUTOP','AUTOI','AUTOPKG','AUTOITEM','AUTOBLOCK'))
+        fixture.sql_batch([
+            "INSERT INTO SC_Data.Product (uid,name,defaultUom) VALUES ('" + product + "','Blocked automatic carrier fixture','EACH')",
+            "INSERT INTO SC_Data.ProductInventory (uid,productId,siteLocationId,locationNumber,quantity,quantityUom,expirationDate) VALUES ('" + inventory + "','" + product + "','LOC-WARE-001','A-001',1,'EACH',CAST('2035-01-01 00:00:00' AS TIMESTAMP))",
+            "INSERT INTO SC_Data.TDAInventoryBlock (ID,InventoryID,BlockType,Active,Reason,ChangedAt) VALUES ('" + block + "','" + inventory + "','ENVIRONMENT',1,'TEST',CURRENT_TIMESTAMP)",
+        ])
+        run_id = None
+        try:
+            status, login = fixture.api.rest_request('POST','/login',{'user':os.environ.get('TDA_TEST_USER','TDA'),'password':os.environ.get('TDA_TEST_PASSWORD','TDA')})
+            self.assertEqual(status,200,login)
+            token = login['access_token']
+            status, run = fixture.api.rest_request('POST','/game-runs',{'gameId':'TDA-AUTOBLOCK-'+suffix,'durationSeconds':600,'hourSeconds':60},token)
+            self.assertEqual(status,201,run)
+            run_id=run['runId']
+            fixture.sql_batch([
+                "INSERT INTO SC_Data.TDAOrderPackage (ID,RunID,OrderID,Status,WeightKg,CreatedAt) VALUES ('" + package + "','" + run_id + "','ORDER-" + suffix + "','READY',101,CAST('" + run['simulatedStart'] + "' AS TIMESTAMP))",
+                "INSERT INTO SC_Data.TDAOrderPackageItem (ID,PackageID,SalesOrderLineID,InventoryID,ProductID,Quantity,UnitWeightKg,UnitPrice,Currency) VALUES ('" + item + "','" + package + "','LINE-" + suffix + "','" + inventory + "','" + product + "',1,101,10,'USD')",
+            ])
+            path='/game-runs/'+run_id+'/carrier-requests/automatic'
+            status, result=fixture.api.rest_request('POST',path,{},token)
+            self.assertEqual(status,200,result)
+            self.assertEqual(result['processed'],0)
+            fixture.sql_batch(["UPDATE SC_Data.TDAInventoryBlock SET Active=0 WHERE ID='" + block + "'", "UPDATE SC_Data.ProductInventory SET expirationDate=CAST('2020-01-01 00:00:00' AS TIMESTAMP) WHERE uid='" + inventory + "'"])
+            status, result=fixture.api.rest_request('POST',path,{},token)
+            self.assertEqual(status,200,result)
+            self.assertEqual(result['processed'],0)
+            fixture.sql_batch(["UPDATE SC_Data.ProductInventory SET expirationDate=CAST('2035-01-01 00:00:00' AS TIMESTAMP) WHERE uid='" + inventory + "'"])
+            status, result=fixture.api.rest_request('POST',path,{},token)
+            self.assertEqual(status,200,result)
+            self.assertEqual((result['processed'],result['visitType']),(1,'OVERSIZED'))
+        finally:
+            updates=["UPDATE SC_Data.ProductInventory SET quantity=0,quantityReserved=0 WHERE uid='" + inventory + "'", "UPDATE SC_Data.TDAInventoryBlock SET Active=0 WHERE ID='" + block + "'"]
+            if run_id:
+                updates += ["UPDATE SC_Data.TDAOrderPackage SET Status='CANCELLED' WHERE RunID='" + run_id + "'", "UPDATE SC_Data.TDASimulationEvent SET Status='CANCELLED' WHERE RunID='" + run_id + "' AND EventType IN ('CARRIER_REQUEST','CARRIER_VISIT')"]
+            fixture.sql_batch(updates)
+
     def test_trigger_and_capacity_can_differ(self):
         status, login = fixture.api.rest_request('POST', '/login', {'user': os.environ.get('TDA_TEST_USER', 'TDA'), 'password': os.environ.get('TDA_TEST_PASSWORD', 'TDA')})
         self.assertEqual(status, 200, login)

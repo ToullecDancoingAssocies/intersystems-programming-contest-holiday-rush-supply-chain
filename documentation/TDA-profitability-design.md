@@ -24,4 +24,6 @@ Unknown prices, unsupported or untracked storage changes, unscoped losses, missi
 
 Real IRIS tests cover partial handover, source values and employee reconciliation, scoped expiration loss, retained decline alerts, idempotency and incomplete-data handling. A short isolated game also passed from customer order to physical handover and financial result using the real engine and SIM carrier. Full 90-day scenario calibration and broader reconciliation of all exceptional combinations remain open.
 
+During an unattended isolated easy-scenario trial, a complete intermediate report showed a loss, with frequent empty carrier visits and provisional storage charges contributing materially. This observation is not a calibrated difficulty result: the trial had no Sam purchasing strategy and its code was adjusted during the run. Automatic pickup now excludes packages whose contents are already blocked, expired or outside A/B; a visit can still arrive empty for other reasons and is charged when it does.
+
 For a fixture run against shared stock, the simulation engine accepts `--expiration-inventory-id INVENTORY_ID` to restrict its expiration checks to the fixture lot. Normal games omit this option and check the whole inventory. Environmental readings still affect their entire area and must not be used in such a shared-stock fixture.

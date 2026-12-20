@@ -41,10 +41,12 @@ XData UrlMap
   <Route Url="/game-runs/:runId/orders/:orderId/pickup" Method="POST" Call="GamePickup"/>
   <Route Url="/alerts" Method="GET" Call="PollAlerts"/>
   <Route Url="/stock-overview" Method="GET" Call="StockOverview"/>
+  <Route Url="/catalog" Method="GET" Call="Catalog"/>
   <Route Url="/reservations/reconcile" Method="POST" Call="ReconcileReservations"/>
   <Route Url="/environment-policies/:productId" Method="PUT" Call="PutEnvironmentPolicy"/>
   <Route Url="/environment-policies/:productId" Method="GET" Call="GetEnvironmentPolicy"/>
   <Route Url="/environment-readings" Method="POST" Call="PostEnvironmentReading"/>
+  <Route Url="/environment-readings/batch" Method="POST" Call="PostEnvironmentReadingBatch"/>
   <Route Url="/environment-readings" Method="GET" Call="ListEnvironmentReadings"/>
   <Route Url="/inventory/expiration-check" Method="POST" Call="CheckInventoryExpiration"/>
   <Route Url="/inventory/:inventoryId/expiration" Method="PUT" Call="UpdateInventoryExpiration"/>
@@ -154,6 +156,11 @@ ClassMethod GetInventoryBlocks(inventoryId As %String) As %Status
     Quit ..EnvironmentRequest("blocks",inventoryId)
 }
 
+ClassMethod PostEnvironmentReadingBatch() As %Status
+{
+    Quit ..EnvironmentRequest("reading-batch","")
+}
+
 ClassMethod EnvironmentRequest(action As %String, identifier As %String) As %Status [ Private ]
 {
     Set %response.ContentType="application/json"
@@ -163,7 +170,7 @@ ClassMethod EnvironmentRequest(action As %String, identifier As %String) As %Sta
         Quit $$$OK
     }
     Set body="{}", inputError=0
-    If (action="policy") || (action="reading") || (action="expiration-check") || (action="expiration-update") {
+    If (action="policy") || (action="reading") || (action="reading-batch") || (action="expiration-check") || (action="expiration-update") {
         If $ZCONVERT($PIECE(%request.GetCgiEnv("CONTENT_TYPE", ""),";",1),"L")'="application/json" { Set inputError=415 }
         If %request.Content.Size>16384 { Set inputError=413 }
         If inputError=0 {
@@ -199,6 +206,35 @@ ClassMethod EnvironmentPython(action As %String, identifier As %String, body As 
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module.handle(action, identifier, body, user)
+}
+
+ClassMethod Catalog() As %Status
+{
+    Set %response.ContentType="application/json"
+    If '$SYSTEM.Security.Check("TDA_API","USE") {
+        Set %response.Status=403
+        Write {"error":"Access denied"}.%ToJSON()
+        Quit $$$OK
+    }
+    Try {
+        Set output=##class(%DynamicObject).%FromJSON(..CatalogPython())
+        Set %response.Status=output.%Get("http_status")
+        Do output.%Remove("http_status")
+        Write output.%ToJSON()
+    } Catch ex {
+        Set %response.Status=500
+        Write {"error":"Catalog unavailable"}.%ToJSON()
+    }
+    Quit $$$OK
+}
+
+ClassMethod CatalogPython() As %String [ Language = python ]
+{
+    import importlib.util
+    spec = importlib.util.spec_from_file_location('tda_catalog', '/opt/tda-python/TDA-Catalog.py')
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module.read()
 }
 
 ClassMethod StockOverview() As %Status

@@ -6,6 +6,8 @@ The original design review below is historical; where it describes an unimplemen
 
 A read-only local check on 20 December found zero non-null inventory product references without a product, zero non-null inventory site references without a location, zero non-null sales-line product references without a product, and zero populated inventory cell IDs absent from `TDAStorageCell`. These checks include test data and cover only the named relationships; they neither establish that nullable references are present nor prove native SCO semantics or ongoing enforcement.
 
+`python src/TDA-ScoIntegrityAudit.py` checks 28 selected, non-null SCO references without changing data; `--container` selects a different local IRIS container. On 20 December, the local instance had seven missing `BOM.substituteFor` targets and zero missing targets for the other 27 checked relationships. The seven values were previously identified as `YES`, not actual product IDs. The audit reports them for review; it does not guess replacements or establish that nulls, all relationships, cross-field consistency or future writes are valid. Task 34 remains open.
+
 Block updates now reject a change earlier than the block's last recorded change. Expiration controls receive a date, so changes on the same simulated day are ordered by their transactions. This protects existing block records from time reversal, and optional run-scoped expiration checks and corrections reject dates outside an active game's elapsed period. Legacy unscoped calls remain available. This does not establish a single global simulated clock across concurrent games or prevent all out-of-order events where no block exists. Task 42 therefore remains open.
 
 ## Scope and evidence

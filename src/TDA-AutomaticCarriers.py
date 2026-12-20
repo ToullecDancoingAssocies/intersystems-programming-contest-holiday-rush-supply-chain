@@ -36,23 +36,27 @@ def process(run_id):
         if any(not x.is_finite() for x in (threshold, capacity, standard_cost, oversized_cost)) or threshold <= 0 or capacity <= 0 or standard_cost < 0 or oversized_cost < 0:
             raise ValueError('Invalid carrier configuration')
         packages = query("SELECT ID,WeightKg FROM SC_Data.TDAOrderPackage WHERE RunID=? AND Status IN ('PREPARING','READY') ORDER BY CreatedAt,ID", run_id)
+        simulated_now = datetime.fromtimestamp(start) + timedelta(hours=(now-start)/speed)
+        unusable = {str(row[0]) for row in query("SELECT i.PackageID FROM SC_Data.TDAOrderPackageItem i JOIN SC_Data.TDAOrderPackage p ON p.ID=i.PackageID LEFT JOIN SC_Data.ProductInventory s ON s.uid=i.InventoryID LEFT JOIN SC_Data.TDAStorageCell c ON c.ID=s.locationNumber LEFT JOIN SC_Data.TDAInventoryBlock b ON b.InventoryID=i.InventoryID AND b.Active=1 WHERE p.RunID=? AND p.Status IN ('PREPARING','READY') AND (s.uid IS NULL OR b.ID IS NOT NULL OR s.expirationDate IS NULL OR s.expirationDate<CAST(? AS DATE) OR c.AreaID IS NULL OR c.AreaID NOT IN ('A','B') OR (s.status IS NOT NULL AND s.status<>''))", run_id, simulated_now.date().isoformat())}
+        packages = [row for row in packages if str(row[0]) not in unusable]
         if not packages:
             iris.sql.exec('COMMIT')
             return {'http_status': 200, 'processed': 0}
         if any(not Decimal(str(weight)).is_finite() or Decimal(str(weight)) <= 0 for _, weight in packages):
             raise ValueError('Invalid package weight')
         requests = query("SELECT ID,Status,Payload FROM SC_Data.TDASimulationEvent WHERE RunID=? AND EventType='CARRIER_REQUEST' AND Status IN ('PENDING','DISPATCHING','COMPLETED')", run_id)
+        visits_by_id = {str(uid): (status, raw) for uid, status, raw in query("SELECT ID,Status,Payload FROM SC_Data.TDASimulationEvent WHERE RunID=? AND EventType='CARRIER_VISIT'", run_id)}
         standard_pending, oversized_pending = 0, set()
         for event_id, status, raw in requests:
             payload = json.loads(str(raw))
             active = status in ('PENDING', 'DISPATCHING')
             if status == 'COMPLETED':
                 visit_id = uuid.uuid5(uuid.NAMESPACE_URL, 'tda-carrier-visit:' + str(event_id)).hex
-                visits = query("SELECT Status,Payload FROM SC_Data.TDASimulationEvent WHERE ID=? AND EventType='CARRIER_VISIT'", visit_id)
-                if not visits:
+                visit_row = visits_by_id.get(visit_id)
+                if not visit_row:
                     iris.sql.exec('ROLLBACK')
                     return {'http_status': 409, 'error': 'A dispatched carrier request has no visit; recovery required'}
-                visit_status, visit_raw = visits[0]
+                visit_status, visit_raw = visit_row
                 visit = json.loads(str(visit_raw))
                 active = visit_status == 'PENDING' or (visit_status == 'ARRIVED' and not visit.get('handoverProcessed'))
             if active:

@@ -179,23 +179,40 @@ def list_readings(area):
     return {'http_status': 200, 'limit': 100, 'readings': [{'id': row[0], 'areaId': row[1], 'observedAt': str(row[2]), 'temperature': str(row[3]), 'humidity': str(row[4]), 'source': row[5]} for row in rows]}
 
 
-def inspect_inventory(inventory, run_id, reading_id, observed, temperature, humidity, clock, task_time):
+def inspect_inventory(inventory, run_id, reading_id, observed, temperature, humidity, clock, task_time, on_change=None):
     missing, blocked = set(), 0
     policies = {}
+    for product, tmin, tmax, hmin, hmax in query('SELECT ProductID,TemperatureMin,TemperatureMax,HumidityMin,HumidityMax FROM SC_Data.TDAItemEnvironmentPolicy'):
+        policies.setdefault(product, []).append((tmin, tmax, hmin, hmax))
+    existing = {}
+    for stock, kind, active, reason in query("SELECT InventoryID,BlockType,Active,Reason FROM SC_Data.TDAInventoryBlock WHERE BlockType IN ('ENV_POLICY','ENVIRONMENT')"):
+        key = (str(stock), str(kind))
+        if key in existing:
+            raise ValueError('Multiple blocks exist for the same inventory and type')
+        existing[key] = (bool(active), str(reason))
     for inventory_id, product_id, quantity in inventory:
-        if product_id not in policies:
-            policies[product_id] = query('SELECT TemperatureMin,TemperatureMax,HumidityMin,HumidityMax FROM SC_Data.TDAItemEnvironmentPolicy WHERE ProductID=?', product_id)
-        rows = policies[product_id]
+        rows = policies.get(product_id, [])
+        policy_block = existing.get((str(inventory_id), 'ENV_POLICY'))
         if not rows:
             missing.add(product_id)
-            set_block(inventory_id, product_id, 'ENV_POLICY', True, 'MISSING_POLICY', observed, reading_id)
+            if not policy_block or not policy_block[0]:
+                if on_change:
+                    on_change()
+                set_block(inventory_id, product_id, 'ENV_POLICY', True, 'MISSING_POLICY', observed, reading_id)
             continue
         if len(rows) != 1:
             raise ValueError('Multiple product policies require manual reconciliation')
-        set_block(inventory_id, product_id, 'ENV_POLICY', False, 'POLICY_AVAILABLE', observed, reading_id)
+        if policy_block and (policy_block[0] or policy_block[1] != 'POLICY_AVAILABLE'):
+            if on_change:
+                on_change()
+            set_block(inventory_id, product_id, 'ENV_POLICY', False, 'POLICY_AVAILABLE', observed, reading_id)
         tmin, tmax, hmin, hmax = (Decimal(str(v)) for v in rows[0])
         if temperature < tmin or temperature > tmax or humidity < hmin or humidity > hmax:
-            if set_block(inventory_id, product_id, 'ENVIRONMENT', True, 'OUT_OF_RANGE', observed, reading_id):
+            current_block = existing.get((str(inventory_id), 'ENVIRONMENT'))
+            new_block = not current_block or not current_block[0]
+            if new_block and on_change:
+                on_change()
+            if new_block and set_block(inventory_id, product_id, 'ENVIRONMENT', True, 'OUT_OF_RANGE', observed, reading_id):
                 event_id = uuid.uuid5(uuid.NAMESPACE_URL, 'tda-inspection:' + inventory_id + ':' + reading_id).hex
                 provenance = query('SELECT UnitWeightKg FROM SC_Data.TDAInventoryProvenance WHERE InventoryID=?', inventory_id)
                 weight = Decimal(str(provenance[0][0])) if provenance else None
@@ -213,7 +230,7 @@ def inspect_inventory(inventory, run_id, reading_id, observed, temperature, humi
     return blocked, sorted(missing)
 
 
-def reading(data):
+def reading(data, reservations=None):
     reading_id = required_text(data.get('readingId'), 'readingId', 64)
     area = required_text(data.get('areaId'), 'areaId', 32)
     run_id = required_text(data.get('runId'), 'runId', 64)
@@ -258,7 +275,13 @@ def reading(data):
     query('INSERT INTO SC_Data.TDASimulationEvent (ID,RunID,EventType,ScheduledAt,Status,Payload) VALUES (?,?,?,CAST(? AS TIMESTAMP),?,?)',
           reading_event_id, run_id, 'ENVIRONMENT_READING', observed, 'COMPLETED', json.dumps({'readingId': reading_id, 'areaId': area}, separators=(',', ':')))
     inventory = query('SELECT i.uid,i.productId,i.quantity FROM SC_Data.ProductInventory i JOIN SC_Data.TDAStorageCell c ON c.ID=i.locationNumber WHERE c.AreaID=? AND i.quantity>0 ORDER BY i.uid', area)
-    blocked, missing = inspect_inventory(inventory, run_id, reading_id, observed, temperature, humidity, clock, task_time)
+    before = [None]
+    def capture_before():
+        if reservations is not None and before[0] is None:
+            before[0] = reservations.physical_snapshot()
+    blocked, missing = inspect_inventory(inventory, run_id, reading_id, observed, temperature, humidity, clock, task_time, capture_before)
+    if reservations is not None and before[0] is not None and reservations.physical_snapshot() != before[0]:
+        reservations.reconcile(previous_physical=before[0])
     return {'http_status': 201, 'readingId': reading_id, 'duplicate': False, 'newBlocks': blocked, 'missingPolicies': missing}
 
 
@@ -274,10 +297,19 @@ def scan_expiration(data):
     rows = query(sql, *args)
     if inventory_id is not None and not rows:
         raise ValueError('No positive physical inventory found')
+    existing = {}
+    for stock, active, reason in query("SELECT InventoryID,Active,Reason FROM SC_Data.TDAInventoryBlock WHERE BlockType='EXPIRATION'"):
+        key = str(stock)
+        if key in existing:
+            raise ValueError('Multiple blocks exist for the same inventory and type')
+        existing[key] = (bool(active), str(reason))
     count = 0
     for uid, product, expiry in rows:
         expiry_date = date.fromisoformat(str(expiry)[:10]) if expiry else None
         reason = 'MISSING_EXPIRATION' if expiry_date is None else 'EXPIRED' if expiry_date < as_of else 'VALID'
+        current = existing.get(str(uid))
+        if (not current and reason == 'VALID') or (current and current == (reason != 'VALID', reason)):
+            continue
         if set_block(uid, product, 'EXPIRATION', reason != 'VALID', reason, as_of.isoformat() + ' 00:00:00'):
             count += 1
     return {'http_status': 200, 'asOf': as_of.isoformat(), 'examined': len(rows), 'newBlocks': count}
@@ -317,10 +349,10 @@ def handle(action, identifier, payload, username):
             return json.dumps(list_readings(identifier))
         iris.sql.exec('START TRANSACTION')
         try:
-            if action == 'reading' or (action in ('expiration-check', 'expiration-update') and data.get('runId') is not None):
+            if action in ('reading', 'reading-batch') or (action in ('expiration-check', 'expiration-update') and data.get('runId') is not None):
                 run_id = required_text(data.get('runId'), 'runId', 64)
                 query('UPDATE SC_Data.TDAGameRun SET GameID=GameID WHERE ID=?', run_id)
-                if action != 'reading':
+                if action not in ('reading', 'reading-batch'):
                     error = game_date_error(run_id, simulated_date(data.get('asOf')))
                     if error:
                         iris.sql.exec('ROLLBACK')
@@ -328,20 +360,35 @@ def handle(action, identifier, payload, username):
             lock()
             reservations = None
             previous_physical = None
-            if action in ('reading', 'expiration-check', 'expiration-update'):
+            if action in ('reading', 'reading-batch', 'expiration-check', 'expiration-update'):
                 reservations = module('TDA-Reservations.py', 'tda_reservations')
-                previous_physical = reservations.physical_snapshot()
+                if action not in ('reading', 'reading-batch'):
+                    previous_physical = reservations.physical_snapshot()
             if action == 'policy':
                 result = save_policy(identifier, data, username)
             elif action == 'reading':
-                result = reading(data)
+                result = reading(data, reservations)
+            elif action == 'reading-batch':
+                entries = data.get('readings')
+                if not isinstance(entries, list) or not 1 <= len(entries) <= 20 or any(not isinstance(item, dict) for item in entries):
+                    raise ValueError('One to twenty readings are required')
+                results = []
+                for item in entries:
+                    if item.get('runId') not in (None, run_id):
+                        raise ValueError('All readings must belong to the same game')
+                    outcome = reading(dict(item, runId=run_id), reservations)
+                    if outcome['http_status'] >= 300:
+                        iris.sql.exec('ROLLBACK')
+                        return json.dumps(outcome)
+                    results.append(outcome)
+                result = {'http_status': 200, 'runId': run_id, 'readings': results}
             elif action == 'expiration-check':
                 result = scan_expiration(data)
             elif action == 'expiration-update':
                 result = update_expiration(identifier, data)
             else:
                 raise ValueError('Unknown action')
-            if result['http_status'] < 300 and action in ('reading', 'expiration-check', 'expiration-update') and not result.get('duplicate'):
+            if result['http_status'] < 300 and action in ('expiration-check', 'expiration-update') and not result.get('duplicate'):
                 # Sensor readings are frequent. Recalculate outstanding demand
                 # only when this transaction changed eligible physical stock.
                 # External changes still require explicit reconciliation.

@@ -40,6 +40,7 @@ const {chromium} = require('../external/tda-front-tools/node_modules/playwright-
     await page.getByRole('heading', {name:'2024 · week 23'}).waitFor();
     if(process.env.TDA_UI_PRODUCT) {
       await page.getByRole('button',{name:'Supply'}).click();
+      await page.locator('#product-options option[value="'+process.env.TDA_UI_PRODUCT+'"]').waitFor({state:'attached'});
       const forecast=page.locator('section').filter({has:page.getByRole('heading',{name:'Plan demand'})});
       await forecast.getByLabel('Product ID').fill(process.env.TDA_UI_PRODUCT);
       await forecast.getByLabel('Quantity').fill('3');
@@ -47,6 +48,7 @@ const {chromium} = require('../external/tda-front-tools/node_modules/playwright-
       await page.getByText('Forecast saved.').waitFor();
       const order=page.locator('section').filter({has:page.getByRole('heading',{name:'Schedule a supplier order'})});
       await order.getByLabel('Supplier ID').fill('ARSENAL');
+      await page.locator('#supplier-options option[value="ARSENAL"]').waitFor({state:'attached'});
       const at=new Date(game.simulatedStart.replace(' ','T')+'Z');at.setUTCHours(at.getUTCHours()+1);
       await order.getByLabel('Simulated order time').fill(at.toISOString().slice(0,16));
       await order.getByRole('button',{name:'Schedule order'}).click();

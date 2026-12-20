@@ -85,7 +85,7 @@ def reconcile(previous_physical=None):
                 raise ValueError('Invalid order component quantity')
             product = item['productId']
             needed[product] = needed.get(product, Decimal(0)) + amount
-    stocks = query('SELECT uid,productId,siteLocationId,quantity,quantityReserved,quantityUom,locationNumber,status FROM SC_Data.ProductInventory ORDER BY productId,uid')
+    stocks = query('SELECT uid,productId,siteLocationId,quantity,quantityReserved,quantityUom,locationNumber,status,quantityReservedUom FROM SC_Data.ProductInventory ORDER BY productId,uid')
     blocked = {row[0] for row in query('SELECT InventoryID FROM SC_Data.TDAInventoryBlock WHERE Active=1')}
     storage_cells = {row[0] for row in query("SELECT ID FROM SC_Data.TDAStorageCell WHERE AreaID IN ('A','B')")}
     sites = {str(row[2]) for row in stocks if row[2]}
@@ -97,6 +97,11 @@ def reconcile(previous_physical=None):
         if str(row[5] or '').upper() != 'EACH':
             raise ValueError('Cannot reconcile non-EACH inventory units')
         by_product.setdefault(row[1], []).append(row)
+    shortage_history, shortage_pending = set(), set()
+    for product, communicated in query("SELECT ProductID,CommunicatedAt FROM SC_Data.TDAAlert WHERE AlertType='STOCK_SHORTAGE'"):
+        shortage_history.add(str(product))
+        if communicated in (None, ''):
+            shortage_pending.add(str(product))
     for product in sorted(set(by_product) | set(needed)):
         rows = by_product.get(product, [])
         wanted = needed.get(product, Decimal(0))
@@ -107,14 +112,14 @@ def reconcile(previous_physical=None):
             query('INSERT INTO SC_Data.ProductInventory (uid,productId,siteLocationId,quantity,quantityUom,quantityReserved,quantityReservedUom) VALUES (?,?,?,0,?,?,?)', inventory_id, product, site, 'EACH', str(wanted), 'EACH')
         else:
             for index, row in enumerate(rows):
-                query('UPDATE SC_Data.ProductInventory SET quantityReserved=?,quantityReservedUom=? WHERE uid=?', str(wanted if index == 0 else Decimal(0)), 'EACH', row[0])
+                target = wanted if index == 0 else Decimal(0)
+                if Decimal(str(row[4] or 0)) != target or str(row[8] or '').upper() != 'EACH':
+                    query('UPDATE SC_Data.ProductInventory SET quantityReserved=?,quantityReservedUom=? WHERE uid=?', str(target), 'EACH', row[0])
         balance = physical - wanted
         old_physical = physical if previous_physical is None else previous_physical.get(product, physical)
         old_balance = old_physical - previous
         if balance < 0:
-            pending = query("SELECT COUNT(*) FROM SC_Data.TDAAlert WHERE AlertType='STOCK_SHORTAGE' AND ProductID=? AND CommunicatedAt IS NULL", product)
-            historical = query("SELECT COUNT(*) FROM SC_Data.TDAAlert WHERE AlertType='STOCK_SHORTAGE' AND ProductID=?", product)
-            if not int(pending[0][0]) and (old_balance >= 0 or balance < old_balance or not int(historical[0][0])):
+            if str(product) not in shortage_pending and (old_balance >= 0 or balance < old_balance or str(product) not in shortage_history):
                 message = ('Stock shortage for ' + str(product) + ': physical A+B=' + str(physical)
                            + ', sold and undelivered=' + str(wanted) + ', balance=' + str(balance) + '.')
                 query('INSERT INTO SC_Data.TDAAlert (ID,AlertType,ProductID,Message,CreatedAt) VALUES (?,?,?,?,CURRENT_TIMESTAMP)', uuid.uuid4().hex, 'STOCK_SHORTAGE', product, message)

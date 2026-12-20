@@ -81,6 +81,23 @@ def game_schedule(game, simulated_start):
         yield step, kind, payload
 
 
+def batch_reading_schedule(schedule):
+    """Group only consecutive sensor events at exactly the same game step."""
+    pending_step, pending = None, []
+    for step, kind, payload in schedule:
+        is_reading = kind == 'event' and payload['type'] == 'environment_reading'
+        if pending and (not is_reading or step != pending_step or len(pending) == 20):
+            yield pending_step, 'readings', pending
+            pending_step, pending = None, []
+        if is_reading:
+            pending_step = step
+            pending.append(payload)
+        else:
+            yield step, kind, payload
+    if pending:
+        yield pending_step, 'readings', pending
+
+
 def wait_with_supplier_dispatch(target, base, run_id, token):
     """Poll due external events while waiting for the next local game event."""
     global POLL_OFFSET
@@ -167,7 +184,7 @@ def main():
     simulated_start = datetime.fromisoformat(run['simulatedStart']).replace(
         microsecond=(round(run['startedEpoch'] * 1000) % 1000) * 1000)
     speed = config['simulatedHourDurationSeconds']
-    for step, kind, payload in game_schedule(game, simulated_start):
+    for step, kind, payload in batch_reading_schedule(game_schedule(game, simulated_start)):
         target = start + step * speed
         wait_with_supplier_dispatch(target, base, run_id, token)
         if kind == 'expiration':
@@ -183,6 +200,8 @@ def main():
             result = request(base, 'POST', f"/game-runs/{run_id}/attendance/{payload['workDate']}/{payload['team']}", {}, token)
             absent = sum(employee['status'] == 'ABSENT' for employee in result['employees'])
             print(f"Attendance team {payload['team']} on {payload['workDate']}: absent={absent}", flush=True)
+            if result.get('recovered'):
+                print(f"Attendance team {payload['team']} on {payload['workDate']} recovered after its shift", flush=True)
             comparison = request(base, 'POST', f'/game-runs/{run_id}/profitability/check', {}, token)
             if comparison['alertsCreated']:
                 print(f"Profitability alerts: {comparison['alertsCreated']}", flush=True)
@@ -190,14 +209,17 @@ def main():
             result = request(base, 'POST', f'/game-runs/{run_id}/carrier-requests/daily-warning/{payload}', {}, token)
             if result['alertCreated']:
                 print(f'No carrier visit planned on {payload}: alert created', flush=True)
-        elif payload['type'] == 'environment_reading':
-            reading_id = uuid.uuid5(uuid.NAMESPACE_URL, 'tda-game-reading:' + run_id + ':' + payload['id']).hex
-            observed = simulated_start + timedelta(hours=payload['sendStep'])
-            body = {'readingId': reading_id, 'runId': run_id, 'areaId': payload['areaId'],
-                    'observedAt': observed.strftime('%Y-%m-%d %H:%M:%S'),
-                    'temperature': payload['temperature'], 'humidity': payload['humidity'], 'source': 'SIM'}
-            result = request(base, 'POST', '/environment-readings', body, token)
-            print(f"Reading {payload['id']}: newBlocks={result['newBlocks']}", flush=True)
+        elif kind == 'readings':
+            readings = []
+            for item in payload:
+                reading_id = uuid.uuid5(uuid.NAMESPACE_URL, 'tda-game-reading:' + run_id + ':' + item['id']).hex
+                observed = simulated_start + timedelta(hours=item['sendStep'])
+                readings.append({'readingId': reading_id, 'areaId': item['areaId'],
+                                 'observedAt': observed.strftime('%Y-%m-%d %H:%M:%S'),
+                                 'temperature': item['temperature'], 'humidity': item['humidity'], 'source': 'SIM'})
+            result = request(base, 'POST', '/environment-readings/batch', {'runId': run_id, 'readings': readings}, token)
+            for item, outcome in zip(payload, result['readings']):
+                print(f"Reading {item['id']}: newBlocks={outcome['newBlocks']}", flush=True)
         else:
             result = request(base, 'POST', f'/game-runs/{run_id}/orders', {'event': payload}, token)
             print(f"Order {payload['id']} sent: orderId={result['orderId']}", flush=True)

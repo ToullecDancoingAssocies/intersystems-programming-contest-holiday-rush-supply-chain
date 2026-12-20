@@ -21,6 +21,7 @@ services:
       TDA_CSV_DIR: /opt/tda-data
       TDA_MAPPING_FILE: /opt/tda-models/TDA-import-mapping.json
       TDA_IMPORT_LOG_DIR: /external/dur/tda-import-logs
+      TDA_SEQ_URL: http://seq:80
   webgateway:
     image: containers.intersystems.com/intersystems/webgateway:2026.1
     init: true
@@ -55,5 +56,13 @@ services:
     volumes:
       - ../src:/opt/tda-python:ro
       - ${TDA_SCENARIO_DIR:-../external/tda-isolated-scenario}:/external
+  seq:
+    image: datalust/seq:latest
+    environment:
+      ACCEPT_EULA: "Y"
+      SEQ_FIRSTRUN_NOAUTHENTICATION: "true"
+    volumes:
+      - seq-data:/data
 volumes:
   gateway-data:
+  seq-data:

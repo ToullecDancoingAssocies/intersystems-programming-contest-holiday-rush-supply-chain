@@ -60,6 +60,15 @@ class GameRulesTests(unittest.TestCase):
                          [(0, 'expiration'), (.5, 'attendance'), (8.5, 'attendance'), (8.5, 'carrier-warning'), (8.5, 'event')])
         self.assertEqual([item[2]['team'] for item in schedule if item[1] == 'attendance'], [1, 2])
 
+    def test_only_simultaneous_consecutive_readings_are_batched(self):
+        a = {'id':'a','type':'environment_reading'}
+        b = {'id':'b','type':'environment_reading'}
+        order = {'id':'order','type':'customer_order'}
+        schedule = [(1,'event',a),(1,'event',b),(1,'event',order),(2,'event',a)]
+        result = list(engine.batch_reading_schedule(schedule))
+        self.assertEqual([(x[0],x[1]) for x in result], [(1,'readings'),(1,'event'),(2,'readings')])
+        self.assertEqual([x['id'] for x in result[0][2]], ['a','b'])
+
 
 if __name__ == '__main__':
     unittest.main()
