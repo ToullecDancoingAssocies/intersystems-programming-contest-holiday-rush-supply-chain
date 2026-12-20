@@ -22,3 +22,4 @@ if ($LASTEXITCODE -ne 0) { throw 'Frontend build failed.' }
 Copy-Item -LiteralPath (Join-Path $root 'src/TDA-Sam.html') -Destination (Join-Path $build 'TDA-Sam.html')
 Copy-Item -LiteralPath (Join-Path $root 'src/TDA-Sam.css') -Destination (Join-Path $build 'TDA-Sam.css')
 & python (Join-Path $root 'src/TDA-FrontendServer.py') --port $Port --upstream $Upstream
+if ($LASTEXITCODE -ne 0) { throw "Frontend server stopped with exit code $LASTEXITCODE." }

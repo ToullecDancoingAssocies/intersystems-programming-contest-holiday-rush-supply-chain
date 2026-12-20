@@ -52,9 +52,9 @@
 31,Fait,Traiter les alertes et décisions,"Afficher les ruptures, conditions de stockage, péremptions et décisions nécessitant une intervention de Sam.",Front
 32,Fait,Afficher les résultats de la partie,"Présenter le score et la rentabilité par colis, période, entrepôt et salarié.",Front
 22,Fait,Compléter le moteur de simulation,Relier l'horloge de jeu aux événements et aux acteurs externes en respectant les limites de partie.,Back
+23,Fait,Valider les API et les données,Tester les flux réels par REST et vérifier leurs effets en SQL dans IRIS.,Back
 2,En cours,Paramétrer chaque partie,Calibrer les paramètres manquants et figer une configuration cohérente au démarrage de chaque partie.,Back
 6,En cours,Simuler les absences,Calibrer la probabilité d'absence et simuler sa survenue et sa durée selon les règles convenues.,Back
-23,En cours,Valider les API et les données,Tester les flux réels par REST et vérifier leurs effets en SQL dans IRIS.,Back
 25,En cours,Définir les scénarios de difficulté,"Définir et tester les scénarios facile, difficile et catastrophique avec des variations croissantes.",Back
 34,À faire,Contrôler les références SCO,Valider les références et les règles métier non garanties par les clés SCO configurées avec NoCheck et traiter les données incohérentes.,Back
 37,À faire,Valider le lien SCO vers les cellules,Vérifier la compatibilité de ProductInventory.locationNumber avec les usages natifs SCO et implémenter le lien vers les cellules sans dupliquer le stock.,Back
