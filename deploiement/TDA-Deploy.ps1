@@ -10,6 +10,10 @@ param(
     [switch]$RecreateServices
 )
 $ErrorActionPreference = 'Stop'
+# macOS/Linux: fall back to python3 when no 'python' command exists.
+if (-not (Get-Command python -ErrorAction SilentlyContinue) -and (Get-Command python3 -ErrorAction SilentlyContinue)) {
+    function python { & python3 @args }
+}
 if (-not $BaseUrl) {
     $gatewayPort = if ($env:TDA_WEBGATEWAY_PORT) { $env:TDA_WEBGATEWAY_PORT } else { '54774' }
     $BaseUrl = 'http://127.0.0.1:' + $gatewayPort + '/api/compass/v1'

@@ -2,7 +2,9 @@
 [CmdletBinding(SupportsShouldProcess = $true)]
 param()
 $ErrorActionPreference = 'Stop'
-$source = Join-Path $PSScriptRoot 'TDA-iris-merge.cpf'
+# Apple Silicon / ARM hosts run the arm64 image, whose libpython lives under aarch64-linux-gnu.
+$arm = [System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture -eq 'Arm64'
+$source = Join-Path $PSScriptRoot $(if ($arm) { 'TDA-iris-merge.arm64.cpf' } else { 'TDA-iris-merge.cpf' })
 $targetDir = Join-Path (Split-Path -Parent $PSScriptRoot) 'external/tda-config'
 $target = Join-Path $targetDir 'TDA-iris-merge.cpf'
 if (-not (Test-Path -LiteralPath $source -PathType Leaf)) { throw "Fichier source introuvable : $source" }
